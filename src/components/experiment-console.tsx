@@ -41,6 +41,7 @@ type ApprovalEnvelope = {
     peakDiskGiB: number;
     diskQuotaGiB: number;
     diskHeadroomGiB: number;
+    executionStrategy: "common-snapshot" | "live-fork";
   };
   error?: string;
 };
@@ -460,7 +461,7 @@ export function ExperimentConsole() {
               <strong>{budget?.maxConcurrency ?? "—"}</strong>
             </div>
             <div>
-              <small>SEED TTL</small>
+              <small>ORCH. RESERVE</small>
               <strong>{budget?.seedTtlMinutes ?? "—"}</strong>
             </div>
             <div>
@@ -512,14 +513,14 @@ export function ExperimentConsole() {
               <div className="experiment-card-head">
                 <div>
                   <small>RESOURCES VERIFIED / FINAL CHECKPOINT</small>
-                  <h3>Authorize the sequential VM fleet?</h3>
+                  <h3>Authorize the sequential Daytona worlds?</h3>
                 </div>
                 <span className="approval-lock">ARMED</span>
               </div>
               <p>
-                The request is frozen. Daytona will create one seed and run
-                all {budget.worlds} branches sequentially, deleting each
-                branch after its metrics return.
+                The request is frozen. Daytona will create all{" "}
+                {budget.worlds} worlds sequentially from one immutable
+                snapshot, deleting each world after its metrics return.
               </p>
               <div className="approval-metrics">
                 <div>
@@ -549,8 +550,13 @@ export function ExperimentConsole() {
               <div className="approval-guards">
                 <span>ONE-TIME 5-MINUTE TOKEN</span>
                 <span>OUTBOUND NETWORK BLOCKED</span>
-                <span>ONE BRANCH AT A TIME</span>
-                <span>COMMON ANCESTOR</span>
+                <span>ONE WORLD AT A TIME</span>
+                <span>
+                  {approval.resourceEnvelope.executionStrategy ===
+                  "live-fork"
+                    ? "COMMON ANCESTOR"
+                    : "COMMON SNAPSHOT"}
+                </span>
                 <span>DISK QUOTA PROVEN</span>
               </div>
               <div className="approval-actions">

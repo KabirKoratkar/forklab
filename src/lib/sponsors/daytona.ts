@@ -25,17 +25,28 @@ export type WorldBranch = {
   timeoutSeconds?: number;
 };
 
+export type SnapshotWorld = {
+  experimentId: string;
+  branchId: string;
+  snapshotResources: DaytonaSnapshotResources;
+  peakWorlds: number;
+  ttlMinutes: number;
+  timeoutSeconds?: number;
+};
+
 export type DaytonaSnapshotResources = {
   snapshotId: string;
   snapshot: string;
-  sandboxClass: "linux-vm" | "windows";
+  sandboxClass: "container" | "linux-vm" | "windows";
   cpu: number;
   memoryGiB: number;
   gpu: number;
   diskGiB: number;
+  regionIds: string[];
 };
 
 export type DaytonaForkDiskEnvelope = {
+  executionStrategy: "common-snapshot" | "live-fork";
   seedDiskGiB: number;
   peakForks: number;
   peakDiskGiB: number;
@@ -73,11 +84,20 @@ export function calculateDaytonaForkDiskEnvelope(
   peakForks: number,
   diskQuotaGiB = getDaytonaDiskQuotaGiB(),
 ): DaytonaForkDiskEnvelope {
+  const executionStrategy =
+    snapshotResources.sandboxClass === "container"
+      ? "common-snapshot"
+      : "live-fork";
+  const seedDiskGiB =
+    executionStrategy === "live-fork"
+      ? snapshotResources.diskGiB
+      : 0;
   const peakDiskGiB =
-    snapshotResources.diskGiB * (1 + peakForks);
+    seedDiskGiB + snapshotResources.diskGiB * peakForks;
 
   return {
-    seedDiskGiB: snapshotResources.diskGiB,
+    executionStrategy,
+    seedDiskGiB,
     peakForks,
     peakDiskGiB,
     diskQuotaGiB,
@@ -97,8 +117,12 @@ export function assertDaytonaForkDiskCapacity(
     diskQuotaGiB,
   );
   if (!envelope.fits) {
+    const topology =
+      envelope.executionStrategy === "live-fork"
+        ? `the ${envelope.seedDiskGiB} GiB seed plus ${envelope.peakForks} active fork(s)`
+        : `${envelope.peakForks} active snapshot world(s)`;
     throw new Error(
-      `Daytona disk preflight rejected ${snapshotResources.snapshot}: the ${envelope.seedDiskGiB} GiB seed plus ${envelope.peakForks} active fork(s) requires ${envelope.peakDiskGiB} GiB, above the ${envelope.diskQuotaGiB} GiB account limit. Select a smaller fork-capable VM snapshot before approving compute.`,
+      `Daytona disk preflight rejected ${snapshotResources.snapshot}: ${topology} requires ${envelope.peakDiskGiB} GiB, above the ${envelope.diskQuotaGiB} GiB account limit. Select a smaller snapshot before approving compute.`,
     );
   }
   return envelope;
@@ -123,11 +147,12 @@ export async function getDaytonaSnapshotResources(
 ): Promise<DaytonaSnapshotResources> {
   const snapshotMetadata = await getDaytonaClient().snapshot.get(snapshot);
   if (
+    snapshotMetadata.sandboxClass !== "container" &&
     snapshotMetadata.sandboxClass !== "linux-vm" &&
     snapshotMetadata.sandboxClass !== "windows"
   ) {
     throw new Error(
-      `DAYTONA_VM_SNAPSHOT must resolve to a fork-capable Linux or Windows VM snapshot; ${snapshot} is ${snapshotMetadata.sandboxClass ?? "unclassified"}`,
+      `DAYTONA_VM_SNAPSHOT must resolve to a Daytona container or VM snapshot; ${snapshot} is ${snapshotMetadata.sandboxClass ?? "unclassified"}`,
     );
   }
 
@@ -139,7 +164,50 @@ export async function getDaytonaSnapshotResources(
     memoryGiB: snapshotMetadata.mem,
     gpu: snapshotMetadata.gpu,
     diskGiB: snapshotMetadata.disk,
+    regionIds: snapshotMetadata.regionIds ?? [],
   };
+}
+
+export function assertDaytonaSnapshotRegion(
+  snapshotResources: DaytonaSnapshotResources,
+  targetRegion = process.env.DAYTONA_TARGET ?? "us",
+): void {
+  if (!snapshotResources.regionIds.includes(targetRegion)) {
+    throw new Error(
+      `Daytona snapshot ${snapshotResources.snapshot} is not available in region ${targetRegion}. Available regions: ${snapshotResources.regionIds.join(", ") || "none"}.`,
+    );
+  }
+}
+
+export async function createSnapshotCounterfactualWorld({
+  experimentId,
+  branchId,
+  snapshotResources,
+  peakWorlds,
+  ttlMinutes,
+  timeoutSeconds = 120,
+}: SnapshotWorld): Promise<Sandbox> {
+  assertDaytonaSnapshotRegion(snapshotResources);
+  assertDaytonaForkDiskCapacity(snapshotResources, peakWorlds);
+
+  return getDaytonaClient().create(
+    {
+      name: `forklab-${experimentId}-${branchId}`,
+      snapshot: snapshotResources.snapshotId,
+      language: CodeLanguage.PYTHON,
+      ephemeral: true,
+      autoStopInterval: 0,
+      networkBlockAll: true,
+      ttlMinutes,
+      labels: {
+        "forklab.experiment": experimentId,
+        "forklab.branch": branchId,
+        "forklab.snapshot": snapshotResources.snapshotId,
+        "forklab.role": "counterfactual",
+      },
+    },
+    { timeout: timeoutSeconds },
+  );
 }
 
 /**
@@ -423,6 +491,42 @@ export async function withCounterfactualWorld<T>(
         "[retry-cascade] branch cleanup deferred to fleet reconciliation",
         {
           branch: branch.name,
+          error:
+            cleanupError instanceof Error
+              ? cleanupError.message
+              : String(cleanupError),
+        },
+      );
+    }
+  }
+}
+
+export async function withSnapshotCounterfactualWorld<T>(
+  worldSpec: SnapshotWorld,
+  run: (sandbox: Sandbox) => Promise<T>,
+): Promise<T> {
+  const world = await createSnapshotCounterfactualWorld(worldSpec);
+  let primaryError: unknown;
+
+  try {
+    return await run(world);
+  } catch (error) {
+    primaryError = error;
+    throw error;
+  } finally {
+    try {
+      await deleteSandboxSafely(world);
+    } catch (cleanupError) {
+      if (primaryError) {
+        throw new AggregateError(
+          [primaryError, cleanupError],
+          `world ${world.name} failed and could not be cleaned`,
+        );
+      }
+      console.warn(
+        "[retry-cascade] world cleanup deferred to fleet reconciliation",
+        {
+          world: world.name,
           error:
             cleanupError instanceof Error
               ? cleanupError.message

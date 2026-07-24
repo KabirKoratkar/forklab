@@ -116,10 +116,12 @@ describe("Daytona fork quota preflight", () => {
     memoryGiB: 1,
     gpu: 0,
     diskGiB: 3,
+    regionIds: ["us"],
   };
 
   it("accounts for the seed and every simultaneously active fork", () => {
     expect(calculateDaytonaForkDiskEnvelope(smallVm, 1, 30)).toEqual({
+      executionStrategy: "live-fork",
       seedDiskGiB: 3,
       peakForks: 1,
       peakDiskGiB: 6,
@@ -137,6 +139,7 @@ describe("Daytona fork quota preflight", () => {
           snapshot: "windows-small",
           sandboxClass: "windows",
           diskGiB: 30,
+          regionIds: ["us"],
         },
         1,
         30,

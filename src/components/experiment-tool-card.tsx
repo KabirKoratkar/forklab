@@ -231,6 +231,8 @@ export function ExperimentResultCard({ raw }: { raw: string }) {
         <span>
           {result.provenance.commonAncestor
             ? "ANCESTOR VERIFIED"
+            : result.provenance.commonSnapshot
+              ? "COMMON SNAPSHOT VERIFIED"
             : "LOCAL TWIN"}
         </span>
       </div>

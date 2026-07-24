@@ -291,11 +291,12 @@ export type InterventionComparison = z.infer<
 const snapshotResourcesSchema = z.object({
   snapshotId: z.string().min(1),
   snapshot: z.string().min(1),
-  sandboxClass: z.enum(["linux-vm", "windows"]),
+  sandboxClass: z.enum(["container", "linux-vm", "windows"]),
   cpu: z.number().positive(),
   memoryGiB: z.number().positive(),
   gpu: z.number().nonnegative(),
   diskGiB: z.number().positive(),
+  regionIds: z.array(z.string().min(1)),
 });
 
 const resultBudgetSchema = z.object({
@@ -324,6 +325,7 @@ export const retryCascadeExperimentResultSchema = z
     budget: resultBudgetSchema,
     provenance: z.object({
       commonAncestor: z.boolean(),
+      commonSnapshot: z.boolean(),
       commonRandomNumbers: z.boolean(),
       workloadSha256: z.string().length(64),
       seedSandboxId: z.string().optional(),

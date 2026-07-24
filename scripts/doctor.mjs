@@ -70,7 +70,7 @@ const results = commandChecks.map((check) => {
 
 const envChecks = [
   ["DAYTONA_API_KEY", "Daytona SDK"],
-  ["DAYTONA_VM_SNAPSHOT", "Daytona forkable VM"],
+  ["DAYTONA_VM_SNAPSHOT", "Daytona snapshot"],
   ["FORKLAB_DAYTONA_EXECUTION", "Local execution gate"],
   ["FIREWORKS_API_KEY", "Fireworks runtime"],
   ["BRAINTRUST_API_KEY", "Braintrust SDK"],

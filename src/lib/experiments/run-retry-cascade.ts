@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import type { Sandbox } from "@daytona/sdk";
 import type { Span } from "braintrust";
 
 import { RETRY_CASCADE_PYTHON_SOURCE } from "@/lib/experiments/retry-cascade-python";
@@ -27,11 +26,10 @@ import {
 import {
   assertNoActiveForkLabFleet,
   calculateDaytonaForkDiskEnvelope,
-  createWorldSeed,
-  deleteSandboxSafely,
   deleteSandboxesWithPrefix,
+  getDaytonaSnapshotResources,
   type DaytonaSnapshotResources,
-  withCounterfactualWorld,
+  withSnapshotCounterfactualWorld,
 } from "@/lib/sponsors/daytona";
 
 const RESULT_PREFIX = "__FORKLAB_RESULT__=";
@@ -267,7 +265,7 @@ function localWorld(
 }
 
 async function daytonaWorld(
-  seed: Sandbox,
+  snapshotResources: DaytonaSnapshotResources,
   experimentId: string,
   intervention: RetryIntervention,
   request: RetryCascadeRequest,
@@ -279,16 +277,23 @@ async function daytonaWorld(
   const metadata = INTERVENTION_METADATA[intervention];
   const branchId = intervention.replaceAll("_", "-");
 
-  const branchOutput = await withCounterfactualWorld(
+  const branchOutput = await withSnapshotCounterfactualWorld(
     {
       experimentId,
       branchId,
-      seedSandbox: seed,
+      snapshotResources,
+      peakWorlds: request.budget.maxConcurrency,
       ttlMinutes: request.budget.ttlMinutes,
-      timeoutSeconds: Math.max(60, request.budget.timeoutSeconds),
+      timeoutSeconds: SEED_CREATE_TIMEOUT_SECONDS,
     },
     async (branch) => {
       throwIfAborted(signal);
+      await branch.fs.createFolder(WORKLOAD_ROOT, "755");
+      await branch.fs.uploadFile(
+        Buffer.from(RETRY_CASCADE_PYTHON_SOURCE, "utf8"),
+        WORKLOAD_PATH,
+        60,
+      );
       // The current Daytona SDK does not accept an AbortSignal for an active
       // command. User cancellation stops new forks; an already-running branch
       // remains bounded by this command timeout, then explicit cleanup + TTL.
@@ -326,7 +331,6 @@ async function daytonaWorld(
     mechanism: metadata.mechanism,
     execution: "daytona",
     sandboxId: branchOutput.sandboxId,
-    parentSandboxId: seed.id,
     workloadSha256,
     elapsedMs: Math.round(performance.now() - started),
     metrics: branchOutput.metrics,
@@ -341,34 +345,32 @@ async function executeInDaytona(
   approvedSnapshotResources?: DaytonaSnapshotResources,
   trace?: Span,
 ): Promise<{
-  seedSandboxId: string;
+  seedSandboxId?: string;
   snapshotResources: DaytonaSnapshotResources;
   worlds: WorldResult[];
   failures: WorldFailure[];
 }> {
-  const budget = calculateSandboxBudget(request);
   const runPrefix = `forklab-${experimentId}-`;
   const forkTimeoutSeconds = Math.max(60, request.budget.timeoutSeconds);
   const reconciliationHorizonSeconds = Math.max(
     SEED_CREATE_TIMEOUT_SECONDS,
     forkTimeoutSeconds,
   );
-  const vmSnapshot = process.env.DAYTONA_VM_SNAPSHOT;
-  if (!vmSnapshot) {
+  const snapshotName = process.env.DAYTONA_VM_SNAPSHOT;
+  if (!snapshotName) {
     throw new Error(
-      "DAYTONA_VM_SNAPSHOT is required and must name a fork-capable VM snapshot",
+      "DAYTONA_VM_SNAPSHOT is required and must name a Daytona snapshot",
     );
   }
   if (
     approvedSnapshotResources &&
-    approvedSnapshotResources.snapshot !== vmSnapshot
+    approvedSnapshotResources.snapshot !== snapshotName
   ) {
     throw new Error(
       "DAYTONA_VM_SNAPSHOT no longer matches the approved VM profile",
     );
   }
-  let seed: Sandbox | undefined;
-  let snapshotResources: DaytonaSnapshotResources | undefined;
+  let snapshotResources = approvedSnapshotResources;
   let launchAttempted = false;
   let primaryError: unknown;
   let worldFailures: WorldFailure[] = [];
@@ -382,27 +384,13 @@ async function executeInDaytona(
     await assertNoActiveForkLabFleet();
     throwIfAborted(signal);
 
+    const executionSnapshotResources =
+      snapshotResources ??
+      (await getDaytonaSnapshotResources(snapshotName));
+    snapshotResources = executionSnapshotResources;
+    throwIfAborted(signal);
+
     launchAttempted = true;
-    const seedHandle = await createWorldSeed({
-      experimentId,
-      snapshot: vmSnapshot,
-      approvedSnapshotResources,
-      peakForks: request.budget.maxConcurrency,
-      ttlMinutes: budget.seedTtlMinutes,
-      timeoutSeconds: SEED_CREATE_TIMEOUT_SECONDS,
-    });
-    seed = seedHandle.sandbox;
-    snapshotResources = seedHandle.snapshotResources;
-    throwIfAborted(signal);
-
-    await seed.fs.createFolder(WORKLOAD_ROOT, "755");
-    await seed.fs.uploadFile(
-      Buffer.from(RETRY_CASCADE_PYTHON_SOURCE, "utf8"),
-      WORKLOAD_PATH,
-      60,
-    );
-    throwIfAborted(signal);
-
     const execution = await mapWithConcurrency(
       request.interventions,
       request.budget.maxConcurrency,
@@ -420,7 +408,8 @@ async function executeInDaytona(
           },
           metadata: {
             experimentId,
-            execution: "daytona-fork",
+            execution: "daytona-common-snapshot",
+            snapshotId: executionSnapshotResources.snapshotId,
           },
         });
         console.info("[retry-cascade] world started", {
@@ -429,7 +418,7 @@ async function executeInDaytona(
         });
         try {
           const world = await daytonaWorld(
-            seed as Sandbox,
+            executionSnapshotResources,
             experimentId,
             intervention,
             request,
@@ -457,8 +446,8 @@ async function executeInDaytona(
               world_completed: 1,
               workload_verified:
                 world.workloadSha256 === workloadSha256 ? 1 : 0,
-              common_ancestor:
-                world.parentSandboxId === seed?.id ? 1 : 0,
+              common_ancestor: 0,
+              common_snapshot: 1,
             },
             metadata: {
               intervention,
@@ -473,6 +462,7 @@ async function executeInDaytona(
               world_completed: 0,
               workload_verified: 0,
               common_ancestor: 0,
+              common_snapshot: 0,
             },
             metadata: {
               intervention,
@@ -505,8 +495,8 @@ async function executeInDaytona(
     }
 
     return {
-      seedSandboxId: seed.id,
-      snapshotResources,
+      seedSandboxId: undefined,
+      snapshotResources: executionSnapshotResources,
       worlds,
       failures: worldFailures,
     };
@@ -528,14 +518,6 @@ async function executeInDaytona(
       });
     } catch (error) {
       cleanupErrors.push(error);
-    }
-
-    if (seed) {
-      try {
-        await deleteSandboxSafely(seed);
-      } catch (error) {
-        cleanupErrors.push(error);
-      }
     }
 
     if (cleanupErrors.length > 0) {
@@ -684,7 +666,8 @@ export async function runRetryCascadeExperiment(
         snapshotResources: execution.snapshotResources,
       },
       provenance: {
-        commonAncestor: request.mode === "execute",
+        commonAncestor: false,
+        commonSnapshot: request.mode === "execute",
         commonRandomNumbers: true,
         workloadSha256,
         seedSandboxId: execution.seedSandboxId,
@@ -717,7 +700,8 @@ export async function runRetryCascadeExperiment(
     const causalValidity =
       result.mode === "execute" &&
       result.failures.length === 0 &&
-      result.provenance.commonAncestor &&
+      (result.provenance.commonAncestor ||
+        result.provenance.commonSnapshot) &&
       result.provenance.commonRandomNumbers &&
       Boolean(baseline && placebo && latency);
 
@@ -741,6 +725,7 @@ export async function runRetryCascadeExperiment(
         infrastructure_fit:
           diskEnvelope === undefined || diskEnvelope.fits ? 1 : 0,
         common_ancestor: result.provenance.commonAncestor ? 1 : 0,
+        common_snapshot: result.provenance.commonSnapshot ? 1 : 0,
         common_random_numbers: result.provenance.commonRandomNumbers ? 1 : 0,
         causal_validity: causalValidity ? 1 : 0,
         placebo_fidelity:

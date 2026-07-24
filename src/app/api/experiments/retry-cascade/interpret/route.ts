@@ -76,6 +76,7 @@ export async function POST(request: Request) {
       provenance: {
         workloadSha256: result.provenance.workloadSha256,
         commonAncestor: result.provenance.commonAncestor,
+        commonSnapshot: result.provenance.commonSnapshot,
       },
     };
 

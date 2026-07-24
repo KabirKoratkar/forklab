@@ -15,6 +15,7 @@ import {
 import {
   assertDaytonaForkDiskCapacity,
   assertNoActiveForkLabFleet,
+  assertDaytonaSnapshotRegion,
   getDaytonaDiskQuotaGiB,
   getDaytonaSnapshotResources,
   type DaytonaForkDiskEnvelope,
@@ -399,6 +400,7 @@ export async function POST(request: Request) {
         snapshotResources,
         budget.maxConcurrency,
       );
+      assertDaytonaSnapshotRegion(snapshotResources);
     } catch (error) {
       return NextResponse.json(
         { ok: false, error: publicError(error) },
@@ -453,6 +455,7 @@ export async function POST(request: Request) {
         peakDiskGiB: diskEnvelope.peakDiskGiB,
         diskQuotaGiB: diskEnvelope.diskQuotaGiB,
         diskHeadroomGiB: diskEnvelope.headroomGiB,
+        executionStrategy: diskEnvelope.executionStrategy,
       },
     });
   }
@@ -517,6 +520,7 @@ export async function POST(request: Request) {
       normalizedRequest.budget.maxConcurrency,
       getDaytonaDiskQuotaGiB(),
     );
+    assertDaytonaSnapshotRegion(approvedSnapshotResources);
     if (
       hashJson({
         snapshotResources: approvedSnapshotResources,

@@ -18,12 +18,13 @@ vi.mock("@/lib/sponsors/daytona", async (importOriginal) => {
     assertNoActiveForkLabFleet: vi.fn(async () => undefined),
     getDaytonaSnapshotResources: vi.fn(async () => ({
       snapshotId: "snapshot-test-001",
-      snapshot: "daytona-vm-small",
-      sandboxClass: "linux-vm" as const,
+      snapshot: "daytonaio/sandbox:0.8.0",
+      sandboxClass: "container" as const,
       cpu: 1,
       memoryGiB: 1,
       gpu: 0,
       diskGiB: 3,
+      regionIds: ["us"],
     })),
   };
 });
@@ -78,7 +79,7 @@ describe("paid execution HTTP boundary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.FORKLAB_DAYTONA_EXECUTION = "enabled";
-    process.env.DAYTONA_VM_SNAPSHOT = "daytona-vm-small";
+    process.env.DAYTONA_VM_SNAPSHOT = "daytonaio/sandbox:0.8.0";
     process.env.DAYTONA_DISK_QUOTA_GIB = "30";
     globalThis.__forklabDaytonaApprovals = undefined;
     globalThis.__forklabApprovalGenerations = undefined;
@@ -86,12 +87,13 @@ describe("paid execution HTTP boundary", () => {
     globalThis.__forklabActiveDaytonaExecution = undefined;
     vi.mocked(getDaytonaSnapshotResources).mockResolvedValue({
       snapshotId: "snapshot-test-001",
-      snapshot: "daytona-vm-small",
-      sandboxClass: "linux-vm",
+      snapshot: "daytonaio/sandbox:0.8.0",
+      sandboxClass: "container",
       cpu: 1,
       memoryGiB: 1,
       gpu: 0,
       diskGiB: 3,
+      regionIds: ["us"],
     });
   });
 
@@ -195,9 +197,10 @@ describe("paid execution HTTP boundary", () => {
       vCpuMinutes: 133,
       memoryGiBMinutes: 133,
       gpuMinutes: 0,
-      peakDiskGiB: 6,
+      peakDiskGiB: 3,
       diskQuotaGiB: 30,
-      diskHeadroomGiB: 24,
+      diskHeadroomGiB: 27,
+      executionStrategy: "common-snapshot",
     });
 
     const mismatched = await POST(
@@ -222,6 +225,7 @@ describe("paid execution HTTP boundary", () => {
       memoryGiB: 4,
       gpu: 0,
       diskGiB: 30,
+      regionIds: ["us"],
     });
 
     const response = await POST(
@@ -236,6 +240,34 @@ describe("paid execution HTTP boundary", () => {
     await expect(response.json()).resolves.toMatchObject({
       ok: false,
       error: expect.stringMatching(/requires 60 GiB.*30 GiB account limit/i),
+    });
+    expect(runRetryCascadeExperiment).not.toHaveBeenCalled();
+  });
+
+  it("refuses approval when the snapshot is unavailable in the target region", async () => {
+    vi.mocked(getDaytonaSnapshotResources).mockResolvedValueOnce({
+      snapshotId: "snapshot-eu-only",
+      snapshot: "eu-only-container",
+      sandboxClass: "container",
+      cpu: 1,
+      memoryGiB: 1,
+      gpu: 0,
+      diskGiB: 3,
+      regionIds: ["eu"],
+    });
+
+    const response = await POST(
+      jsonRequest({
+        action: "prepare",
+        idempotencyKey: IDEMPOTENCY_KEY,
+        request: {},
+      }),
+    );
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/not available in region us/i),
     });
     expect(runRetryCascadeExperiment).not.toHaveBeenCalled();
   });
@@ -260,6 +292,7 @@ describe("paid execution HTTP boundary", () => {
       memoryGiB: 8,
       gpu: 0,
       diskGiB: 10,
+      regionIds: ["us"],
     });
 
     const response = await POST(
@@ -360,12 +393,13 @@ describe("paid execution HTTP boundary", () => {
     );
     resolveSnapshot?.({
       snapshotId: "snapshot-test-001",
-      snapshot: "daytona-vm-small",
-      sandboxClass: "linux-vm",
+      snapshot: "daytonaio/sandbox:0.8.0",
+      sandboxClass: "container",
       cpu: 1,
       memoryGiB: 1,
       gpu: 0,
       diskGiB: 3,
+      regionIds: ["us"],
     });
 
     expect((await execution).status).toBe(409);

@@ -18,7 +18,7 @@ export function getSponsorReadiness(): SponsorReadiness[] {
     {
       id: "daytona",
       name: "Daytona",
-      role: "Fork isolated counterfactual VM worlds",
+      role: "Run isolated common-snapshot counterfactual worlds",
       runtimeReady: daytonaRequirements.length === 0,
       requirement:
         daytonaRequirements.length === 0

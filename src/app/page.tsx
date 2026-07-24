@@ -69,10 +69,10 @@ export default function Home() {
             every peer learns <span>before the cascade.</span>
           </h1>
           <p>
-            ForkLab turns a retry storm into a causal experiment. It forks one
-            immutable VM into eight identical worlds, changes exactly one
-            coordination mechanism per world, and measures which policy stops
-            local failure from becoming fleet failure.
+            ForkLab turns a retry storm into a causal experiment. It creates
+            eight isolated worlds from one immutable snapshot, changes exactly
+            one coordination mechanism per world, and measures which policy
+            stops local failure from becoming fleet failure.
           </p>
           <div className="hero-actions">
             <a href="#operator" className="primary-action">
@@ -107,7 +107,7 @@ export default function Home() {
             <div>
               <small>WORLD BUDGET</small>
               <strong>{String(defaultBudget.worlds).padStart(2, "0")}</strong>
-              <span>forks</span>
+              <span>worlds</span>
             </div>
             <div>
               <small>PEAK CONCURRENCY</small>
