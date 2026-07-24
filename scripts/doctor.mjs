@@ -70,6 +70,8 @@ const results = commandChecks.map((check) => {
 
 const envChecks = [
   ["DAYTONA_API_KEY", "Daytona SDK"],
+  ["DAYTONA_VM_SNAPSHOT", "Daytona forkable VM"],
+  ["FORKLAB_DAYTONA_EXECUTION", "Local execution gate"],
   ["FIREWORKS_API_KEY", "Fireworks runtime"],
   ["BRAINTRUST_API_KEY", "Braintrust SDK"],
 ];
@@ -81,7 +83,10 @@ for (const result of results) {
 
 console.log("\nRuntime configuration\n");
 for (const [variable, label] of envChecks) {
-  const ready = Boolean(process.env[variable]);
+  const ready =
+    variable === "FORKLAB_DAYTONA_EXECUTION"
+      ? process.env[variable] === "enabled"
+      : Boolean(process.env[variable]);
   console.log(`${ready ? "✓" : "○"} ${label.padEnd(20)} ${ready ? "configured" : `${variable} pending`}`);
 }
 

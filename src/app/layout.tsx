@@ -16,9 +16,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ForkLab — Causal Acquisition Engine",
+  title: "ForkLab — Distributed Failure Immunology",
   description:
-    "Choose which evidence should exist next, then generate it in isolated worlds.",
+    "Fork one agent fleet into controlled worlds and discover which coordination policy prevents a local failure from cascading.",
 };
 
 export default function RootLayout({

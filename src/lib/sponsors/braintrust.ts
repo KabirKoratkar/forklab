@@ -1,6 +1,16 @@
-import { initLogger, type Logger } from "braintrust";
+import {
+  braintrustAISDKTelemetry,
+  initLogger,
+  type Logger,
+  type Span,
+} from "braintrust";
+import { registerTelemetry, type Telemetry } from "ai";
 
 let logger: Logger<true> | null = null;
+
+declare global {
+  var __forklabBraintrustTelemetryRegistered: boolean | undefined;
+}
 
 export function getBraintrustLogger() {
   if (!process.env.BRAINTRUST_API_KEY) {
@@ -13,4 +23,70 @@ export function getBraintrustLogger() {
   });
 
   return logger;
+}
+
+export function registerBraintrustTelemetry() {
+  if (
+    !process.env.BRAINTRUST_API_KEY ||
+    globalThis.__forklabBraintrustTelemetryRegistered
+  ) {
+    return;
+  }
+
+  try {
+    getBraintrustLogger();
+    registerTelemetry(
+      braintrustAISDKTelemetry() as unknown as Telemetry,
+    );
+    globalThis.__forklabBraintrustTelemetryRegistered = true;
+  } catch (error) {
+    console.warn("Braintrust AI telemetry registration failed", error);
+  }
+}
+
+export function startBraintrustSpan({
+  name,
+  input,
+  metadata,
+}: {
+  name: string;
+  input: unknown;
+  metadata?: Record<string, unknown>;
+}): Span | undefined {
+  if (!process.env.BRAINTRUST_API_KEY) {
+    return undefined;
+  }
+
+  try {
+    return getBraintrustLogger().startSpan({
+      name,
+      type: "task",
+      event: { input, metadata },
+    });
+  } catch (error) {
+    console.warn("Braintrust span initialization failed", error);
+    return undefined;
+  }
+}
+
+export async function finishBraintrustSpan(
+  span: Span | undefined,
+  event: {
+    output?: unknown;
+    error?: string;
+    scores?: Record<string, number>;
+    metadata?: Record<string, unknown>;
+  },
+) {
+  if (!span) {
+    return;
+  }
+
+  try {
+    span.log(event);
+    span.end();
+    await getBraintrustLogger().flush();
+  } catch (error) {
+    console.warn("Braintrust trace flush failed", error);
+  }
 }

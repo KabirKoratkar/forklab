@@ -1,46 +1,103 @@
 # ForkLab
 
-ForkLab is an active causal data-acquisition engine. Instead of only analyzing a
-dataset, it ranks which experiment should be run next, forks isolated execution
-worlds, observes the outcomes, and updates its beliefs.
+ForkLab is a causal experimentation system for distributed-agent failures. It
+tests the hypothesis that broadcasting one agent's failure state can stop its
+peers from entering the same synchronized retry cascade.
 
-The first repository cut establishes the sponsor spine:
+One immutable workload is uploaded to a seed VM, then inherited by eight
+filesystem forks. Each world changes exactly one pre-registered intervention:
+baseline, jitter, failure broadcast, retry-queue headroom, latency injection,
+broadcast+jitter, forced restart, or a randomized placebo.
 
 - **Daytona** — isolated sandboxes for counterfactual execution.
-- **Fireworks AI** — low-latency inference for experiment proposals and synthesis.
-- **Braintrust** — traces, datasets, and evals for acquisition-policy quality.
-- **CopilotKit** — the operator-facing control plane and streaming agent protocol.
+- **Fireworks AI** — low-latency experiment planning and evidence synthesis.
+- **Braintrust** — model/tool traces and deterministic causal-policy evals.
+- **CopilotKit** — streaming control plane and human execution checkpoint.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    O["Operator / CopilotKit"] --> P["Acquisition policy"]
-    P -->|"rank by expected information gain"| D["Daytona world forks"]
-    D --> X1["World A"]
-    D --> X2["World B"]
-    D --> X3["World C"]
-    X1 --> S["Evidence synthesizer / Fireworks"]
-    X2 --> S
-    X3 --> S
-    S --> B["Posterior update"]
-    B --> P
-    P -. "traces + evals" .-> T["Braintrust"]
-    D -. "execution telemetry" .-> T
-    S -. "model telemetry" .-> T
+    O["Operator / CopilotKit"] --> F["Fireworks planner"]
+    F -->|"zero-cost"| L["Local deterministic twin"]
+    F -->|"human-approved"| S["Daytona seed VM"]
+    S --> W1["Baseline fork"]
+    S --> W2["Broadcast fork"]
+    S --> W3["Jitter fork"]
+    S --> WN["Five controls"]
+    W1 --> C["Typed metric collector"]
+    W2 --> C
+    W3 --> C
+    WN --> C
+    C --> R["Evidence / compute ranking"]
+    R -. "traces + scorers" .-> B["Braintrust"]
+    F -. "model + tool telemetry" .-> B
 ```
 
-The central policy maximizes:
+The retry-cascade policy ranks each intervention with a one-sided paired
+evidence score:
 
 ```text
-utility(intervention) =
-  expected_information_gain / total_execution_cost
-  + novelty_bonus
-  - risk_penalty
+z_paired = (beneficial_discordant - harmful_discordant)
+           / sqrt(total_discordant)
+
+evidence_bits = log2(1 + max(0, z_paired)^2)
+utility(intervention) = evidence_bits / mean_compute_units
 ```
 
-This is intentionally more general than a data-cleaning agent. The system decides
-which missing evidence is worth creating.
+The workload uses counter-based randomness, so every branch receives the same
+exogenous shocks even when its control flow diverges. Each world returns all
+160 ordered binary episode outcomes, enabling an aligned McNemar-style
+comparison rather than an independent-arm approximation. The TypeScript local
+twin and dependency-free Python VM workload are tested for bit-for-bit parity.
+
+## Execution boundary
+
+The local simulation is free and may run from chat automatically. Real Daytona
+execution has a two-stage human checkpoint: a read-only preflight resolves the
+configured snapshot and fleet lock, then a second click authorizes compute with
+a short-lived token bound to that exact request and VM resource fingerprint.
+The default run is bounded to:
+
+- 8 branch worlds plus 1 seed
+- 3 concurrent forks
+- 10-minute TTL per branch
+- 20-minute fail-safe TTL on the forkable VM seed
+- 108 sandbox-minutes modeled allocation envelope, including provisioning
+- `windows-small`: 1 vCPU, 4 GiB RAM, 0 GPU, and 30 GiB disk
+- 108 vCPU-minutes and 432 GiB-memory-minutes at that resolved profile
+- outbound networking explicitly disabled on the seed and every fork
+- a process-local execution lock plus an account-wide existing-fleet preflight
+- best-effort branch/seed deletion plus account-level zero-sandbox verification
+
+The 108 sandbox-minutes are the operator-approved plan for seed and branch
+handles returned by Daytona, not an absolute provider billing cap. Daytona's
+fork call accepts a name and timeout; the branch TTL can only be assigned after
+the provider returns its handle. The seed is created with its TTL. Every
+returned fork receives its own branch TTL before any workload runs; if TTL
+assignment fails, that world does not run and cleanup starts. On an execution
+failure, reconciliation keeps listing and deleting the run prefix for at least
+the largest Daytona create/fork timeout. Cleanup is reported as complete only
+when a final account-level list confirms zero matching sandboxes. A provider
+fork that first becomes visible after that bounded window can exceed the
+modeled envelope; the next account-wide preflight will block another local run
+until it is reconciled or its TTL fires.
+
+The execution lock is process-local. The account preflight protects the normal
+single-process, loopback-only app, but the list-then-create check is not atomic
+across separately running ForkLab processes.
+
+Cancellation prevents new worlds from starting, but the Daytona SDK cannot
+interrupt a command already running inside a branch. That command remains
+bounded by its command timeout, followed by explicit cleanup and its TTL
+fail-safe. The execution result also records the resolved snapshot class, CPU,
+memory, GPU, and disk alongside the sandbox-minute budget.
+
+Real execution is intentionally restricted to a loopback-bound host. The paid
+endpoint additionally requires same-origin JSON, a one-time 256-bit approval
+token, request-bound idempotency, and the account-wide Daytona fleet preflight.
+Remote deployments expose simulation only unless a real authenticated
+execution service is added.
 
 ## Local setup
 
@@ -49,11 +106,12 @@ Requirements: Node.js 20.12 or newer and authenticated sponsor CLIs.
 ```bash
 npm install
 cp .env.example .env.local
+# Set FORKLAB_DAYTONA_EXECUTION=enabled only on the trusted local demo host.
 npm run doctor
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Open `http://127.0.0.1:3000`.
 
 `npm run doctor` verifies the local GitHub, Daytona, Fireworks, and Braintrust CLI
 sessions without printing credentials. Runtime credentials remain in `.env.local`
@@ -68,15 +126,17 @@ npm test
 npm run build
 ```
 
-Run the first acquisition-policy evaluation after setting `BRAINTRUST_API_KEY`:
+Run the acquisition and retry-cascade evaluations after setting
+`BRAINTRUST_API_KEY`:
 
 ```bash
 npm run eval
 ```
 
-## Current boundary
-
-This commit is the sponsor-ready foundation, not a prematurely frozen product.
-The UI, runtime route, SDK adapters, deterministic policy core, tests, and first
-Braintrust eval are present. The domain-specific experiment protocol can now be
-selected without replacing the integration architecture.
+In the operator channel, ask for a “zero-cost retry-cascade simulation” first.
+To create real VMs, explicitly ask to “execute the Daytona experiment,” inspect
+the read-only VM preflight, and then approve the final checkpoint.
+`DAYTONA_VM_SNAPSHOT` must name a Linux or Windows VM snapshot because Daytona
+filesystem forks are VM-only. This account is configured with `windows-small`;
+the workload uses relative paths and `python` so the same code also runs on
+Linux VM snapshots.

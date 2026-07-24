@@ -7,13 +7,23 @@ export type SponsorReadiness = {
 };
 
 export function getSponsorReadiness(): SponsorReadiness[] {
+  const daytonaRequirements = [
+    !process.env.DAYTONA_API_KEY && "DAYTONA_API_KEY",
+    !process.env.DAYTONA_VM_SNAPSHOT && "DAYTONA_VM_SNAPSHOT",
+    process.env.FORKLAB_DAYTONA_EXECUTION !== "enabled" &&
+      "FORKLAB_DAYTONA_EXECUTION=enabled",
+  ].filter(Boolean) as string[];
+
   return [
     {
       id: "daytona",
       name: "Daytona",
-      role: "Fork isolated counterfactual execution worlds",
-      runtimeReady: Boolean(process.env.DAYTONA_API_KEY),
-      requirement: process.env.DAYTONA_API_KEY ? null : "DAYTONA_API_KEY",
+      role: "Fork isolated counterfactual VM worlds",
+      runtimeReady: daytonaRequirements.length === 0,
+      requirement:
+        daytonaRequirements.length === 0
+          ? null
+          : daytonaRequirements.join(", "),
     },
     {
       id: "fireworks",
