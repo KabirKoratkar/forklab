@@ -36,6 +36,7 @@ const RESULT_PREFIX = "__FORKLAB_RESULT__=";
 const WORKLOAD_ROOT = "forklab";
 const WORKLOAD_PATH = `${WORKLOAD_ROOT}/retry_cascade.py`;
 const SEED_CREATE_TIMEOUT_SECONDS = 120;
+const SUCCESSFUL_CLEANUP_HORIZON_SECONDS = 30;
 
 export type ExperimentRunOptions = {
   experimentId?: string;
@@ -507,14 +508,21 @@ async function executeInDaytona(
     const cleanupErrors: unknown[] = [];
 
     try {
+      const needsLateCreateSweep =
+        Boolean(primaryError) || worldFailures.length > 0;
       await deleteSandboxesWithPrefix(runPrefix, {
-        // Successful runs have no unresolved control-plane request, so one
-        // verified sweep is sufficient. On failure, poll for at least the
-        // largest Daytona create/fork timeout to catch late-visible sandboxes.
+        // A successful delete is eventually consistent in Daytona: the
+        // sandbox can remain list-visible briefly after delete() returns.
+        // Require two empty reads instead of failing the complete experiment
+        // on that control-plane race. Failed creates still sweep the entire
+        // timeout horizon because a sandbox can become visible late.
         horizonSeconds:
-          (primaryError || worldFailures.length > 0) && launchAttempted
+          needsLateCreateSweep && launchAttempted
             ? reconciliationHorizonSeconds
-            : 0,
+            : SUCCESSFUL_CLEANUP_HORIZON_SECONDS,
+        pollIntervalMs: needsLateCreateSweep ? 2_000 : 1_000,
+        finishAfterEmptyConfirmations: 2,
+        sweepFullHorizon: needsLateCreateSweep && launchAttempted,
       });
     } catch (error) {
       cleanupErrors.push(error);

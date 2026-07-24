@@ -67,6 +67,13 @@ export type SandboxReconciliationOptions = {
    */
   horizonSeconds?: number;
   pollIntervalMs?: number;
+  /**
+   * Successful creates cannot become visible late, so they may finish cleanup
+   * after several consecutive empty reads instead of waiting out the complete
+   * late-create horizon.
+   */
+  finishAfterEmptyConfirmations?: number;
+  sweepFullHorizon?: boolean;
 };
 
 const FORKLAB_PREFIX = "forklab-";
@@ -412,19 +419,43 @@ export async function deleteSandboxesWithPrefix(
   {
     horizonSeconds = 60,
     pollIntervalMs = 2_000,
+    finishAfterEmptyConfirmations = 1,
+    sweepFullHorizon = true,
   }: SandboxReconciliationOptions = {},
 ): Promise<void> {
   const boundedHorizonSeconds = Math.max(0, horizonSeconds);
   const boundedPollIntervalMs = Math.max(250, pollIntervalMs);
+  const boundedEmptyConfirmations = Math.max(
+    1,
+    Math.floor(finishAfterEmptyConfirmations),
+  );
   const deadline = Date.now() + boundedHorizonSeconds * 1_000;
+  let consecutiveEmptyReads = 0;
 
   // A create/fork request can time out after the control plane accepted it.
-  // Sweep throughout the full timeout-sized horizon to catch late visibility.
+  // Failed launches sweep the full timeout-sized horizon to catch late
+  // visibility. Successful launches can stop after a short stability window,
+  // but not after a single eventually-consistent empty read.
   do {
     try {
       await deleteSandboxBatch(await listSandboxesWithPrefix(prefix));
     } catch {
       // Transient list/delete failures are retried until final verification.
+    }
+
+    try {
+      const remaining = await listSandboxesWithPrefix(prefix);
+      consecutiveEmptyReads =
+        remaining.length === 0 ? consecutiveEmptyReads + 1 : 0;
+    } catch {
+      consecutiveEmptyReads = 0;
+    }
+
+    if (
+      !sweepFullHorizon &&
+      consecutiveEmptyReads >= boundedEmptyConfirmations
+    ) {
+      return;
     }
 
     const remainingMs = deadline - Date.now();
