@@ -1,8 +1,20 @@
 # ForkLab
 
-ForkLab is a causal experimentation system for distributed-agent failures. It
-tests the hypothesis that broadcasting one agent's failure state can stop its
-peers from entering the same synchronized retry cascade.
+### A causal debugger for distributed AI systems.
+
+[![CI](https://github.com/KabirKoratkar/forklab/actions/workflows/ci.yml/badge.svg)](https://github.com/KabirKoratkar/forklab/actions)
+[![Daytona](https://img.shields.io/badge/Daytona-counterfactual_compute-B5FF3D?style=flat-square)](https://www.daytona.io/)
+[![Braintrust](https://img.shields.io/badge/Braintrust-traces_%2B_evals-6C5CE7?style=flat-square)](https://www.braintrust.dev/)
+[![Fireworks AI](https://img.shields.io/badge/Fireworks_AI-interpretation-FF5A36?style=flat-square)](https://fireworks.ai/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+
+> Fork one production failure into isolated counterfactual worlds. Change one
+> variable in each. Return causal evidence—not another confident guess.
+
+ForkLab asks a deceptively difficult question: **when one agent fails, should
+its peers learn about that failure?** It tests whether broadcasting one
+agent's failure state can stop an entire fleet from entering a synchronized
+retry cascade.
 
 One immutable workload is uploaded into eight isolated Daytona worlds created
 from the same immutable container snapshot. Each world changes exactly one pre-registered intervention:
@@ -10,8 +22,36 @@ baseline, jitter, failure broadcast, retry-queue headroom, latency injection,
 broadcast+jitter, forced restart, or a randomized placebo.
 
 - **Daytona** — isolated sandboxes for counterfactual execution.
-- **Fireworks AI** — bounded technical interpretation of collected evidence.
-- **Braintrust** — model/tool traces and deterministic causal-policy evals.
+- **Braintrust** — the experiment ledger: root trace, child world spans,
+  deterministic scorers, and policy regression suites.
+- **Fireworks AI** — bounded technical interpretation after evidence collection.
+
+## Live result
+
+Experiment `rc-idem-c76577482663660c` executed all eight worlds from the same
+Daytona snapshot and cleaned the fleet back to zero sandboxes.
+
+| Counterfactual world | Fleet failure rate | Readout |
+|---|---:|---|
+| Baseline | **22.500%** | Untreated control |
+| Failure broadcast | **0.000%** | Hypothesis supported |
+| Retry jitter | **0.000%** | Effective alternate treatment |
+| Broadcast + jitter | **0.000%** | No regression when combined |
+| Randomized placebo | **22.500%** | Reproduced baseline |
+| Increased latency | **40.625%** | Positive control worsened failure |
+| Forced restart | **26.875%** | Destabilizing under load |
+
+The result is more than a chart. Braintrust recorded one root experiment trace
+and eight scored child spans. All worlds completed and verified the shared
+workload, while causal validity, common random numbers, placebo fidelity,
+positive-control direction, infrastructure fit, and cleanup each scored `1`.
+
+**Evidence:** [retry-cascade policy eval](https://www.braintrust.dev/app/daytona%20sprinthack/p/forklab-retry-cascade-policy/experiments/agent%2Fimplement-retry-cascade-lab-1784928151)
+· [Daytona capacity eval](https://www.braintrust.dev/app/daytona%20sprinthack/p/forklab-daytona-capacity-policy/experiments/agent%2Fimplement-retry-cascade-lab-1784928151)
+· [acquisition policy eval](https://www.braintrust.dev/app/daytona%20sprinthack/p/forklab-acquisition-policy/experiments/agent%2Fimplement-retry-cascade-lab-1784928151)
+· root trace `0589e317db671f764f5b5ef60ea27e58`
+
+[Read the hackathon submission story →](SUBMISSION.md)
 
 ## Architecture
 
@@ -147,3 +187,13 @@ counterfactual world. The root trace scores world completion, common-snapshot
 provenance, common random numbers, placebo fidelity, positive-control
 direction, infrastructure fit, and overall causal validity. `npm run eval`
 also publishes deterministic policy and Daytona-capacity regression suites.
+
+## Built with
+
+Daytona · Braintrust · Fireworks AI · Next.js · React · TypeScript · Python ·
+Vercel AI SDK · Zod · Vitest · GitHub Actions
+
+## Team
+
+Built by [Kabir Koratkar](https://github.com/KabirKoratkar) at Daytona
+HackSprint SF.
