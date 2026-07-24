@@ -1,0 +1,14 @@
+import { fireworks } from "@ai-sdk/fireworks";
+
+export const DEFAULT_FIREWORKS_MODEL =
+  "accounts/fireworks/models/deepseek-v3p1";
+
+export function getFireworksModel() {
+  if (!process.env.FIREWORKS_API_KEY) {
+    throw new Error("FIREWORKS_API_KEY is required for agent inference");
+  }
+
+  return fireworks(
+    process.env.FIREWORKS_MODEL ?? DEFAULT_FIREWORKS_MODEL,
+  );
+}

@@ -1,0 +1,41 @@
+{
+  "name": "forklab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Active causal data acquisition across isolated counterfactual worlds.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "doctor": "node scripts/doctor.mjs",
+    "eval": "node scripts/braintrust.mjs eval evals/forklab.eval.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/fireworks": "^3.0.15",
+    "@copilotkit/react-core": "^1.63.2",
+    "@copilotkit/runtime": "^1.63.2",
+    "@daytona/sdk": "^0.200.1",
+    "ai": "^7.0.37",
+    "braintrust": "^3.24.0",
+    "next": "^16.2.11",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.2.11",
+    "tsx": "^4.23.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=20.9"
+  }
+}
