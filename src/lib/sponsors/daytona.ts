@@ -11,6 +11,8 @@ export type WorldSeed = {
   experimentId: string;
   snapshot: string;
   approvedSnapshotResources?: DaytonaSnapshotResources;
+  peakForks: number;
+  diskQuotaGiB?: number;
   ttlMinutes?: number;
   timeoutSeconds?: number;
 };
@@ -33,6 +35,15 @@ export type DaytonaSnapshotResources = {
   diskGiB: number;
 };
 
+export type DaytonaForkDiskEnvelope = {
+  seedDiskGiB: number;
+  peakForks: number;
+  peakDiskGiB: number;
+  diskQuotaGiB: number;
+  headroomGiB: number;
+  fits: boolean;
+};
+
 export type WorldSeedHandle = {
   sandbox: Sandbox;
   snapshotResources: DaytonaSnapshotResources;
@@ -48,6 +59,50 @@ export type SandboxReconciliationOptions = {
 };
 
 const FORKLAB_PREFIX = "forklab-";
+const DEFAULT_DAYTONA_DISK_QUOTA_GIB = 30;
+
+export function getDaytonaDiskQuotaGiB(): number {
+  const configured = Number(process.env.DAYTONA_DISK_QUOTA_GIB);
+  return Number.isFinite(configured) && configured > 0
+    ? configured
+    : DEFAULT_DAYTONA_DISK_QUOTA_GIB;
+}
+
+export function calculateDaytonaForkDiskEnvelope(
+  snapshotResources: DaytonaSnapshotResources,
+  peakForks: number,
+  diskQuotaGiB = getDaytonaDiskQuotaGiB(),
+): DaytonaForkDiskEnvelope {
+  const peakDiskGiB =
+    snapshotResources.diskGiB * (1 + peakForks);
+
+  return {
+    seedDiskGiB: snapshotResources.diskGiB,
+    peakForks,
+    peakDiskGiB,
+    diskQuotaGiB,
+    headroomGiB: diskQuotaGiB - peakDiskGiB,
+    fits: peakDiskGiB <= diskQuotaGiB,
+  };
+}
+
+export function assertDaytonaForkDiskCapacity(
+  snapshotResources: DaytonaSnapshotResources,
+  peakForks: number,
+  diskQuotaGiB = getDaytonaDiskQuotaGiB(),
+): DaytonaForkDiskEnvelope {
+  const envelope = calculateDaytonaForkDiskEnvelope(
+    snapshotResources,
+    peakForks,
+    diskQuotaGiB,
+  );
+  if (!envelope.fits) {
+    throw new Error(
+      `Daytona disk preflight rejected ${snapshotResources.snapshot}: the ${envelope.seedDiskGiB} GiB seed plus ${envelope.peakForks} active fork(s) requires ${envelope.peakDiskGiB} GiB, above the ${envelope.diskQuotaGiB} GiB account limit. Select a smaller fork-capable VM snapshot before approving compute.`,
+    );
+  }
+  return envelope;
+}
 
 /**
  * Daytona reads DAYTONA_API_KEY and DAYTONA_API_URL from the server environment.
@@ -95,6 +150,8 @@ export async function createWorldSeed({
   experimentId,
   snapshot,
   approvedSnapshotResources,
+  peakForks,
+  diskQuotaGiB,
   ttlMinutes = 10,
   timeoutSeconds = 120,
 }: WorldSeed): Promise<WorldSeedHandle> {
@@ -102,6 +159,11 @@ export async function createWorldSeed({
   const snapshotResources =
     approvedSnapshotResources ??
     (await getDaytonaSnapshotResources(snapshot));
+  assertDaytonaForkDiskCapacity(
+    snapshotResources,
+    peakForks,
+    diskQuotaGiB,
+  );
 
   const sandbox = await daytona.create(
     {

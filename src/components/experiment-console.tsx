@@ -38,6 +38,9 @@ type ApprovalEnvelope = {
     vCpuMinutes: number;
     memoryGiBMinutes: number;
     gpuMinutes: number;
+    peakDiskGiB: number;
+    diskQuotaGiB: number;
+    diskHeadroomGiB: number;
   };
   error?: string;
 };
@@ -466,8 +469,8 @@ export function ExperimentConsole() {
             </div>
           </div>
           <p className="quota-note">
-            Sequential forking is locked to one branch at a time to stay
-            within the current 30 GiB Daytona tier.
+            The no-compute inspection must prove the live seed plus peak
+            forks fit inside the Daytona disk tier before approval is enabled.
           </p>
 
           <div className="console-actions">
@@ -533,11 +536,14 @@ export function ExperimentConsole() {
                   <span>vCPU / GiB</span>
                 </div>
                 <div>
-                  <small>CPU ENVELOPE</small>
+                  <small>PEAK DISK</small>
                   <strong>
-                    {approval.resourceEnvelope.vCpuMinutes}
+                    {approval.resourceEnvelope.peakDiskGiB} /{" "}
+                    {approval.resourceEnvelope.diskQuotaGiB}
                   </strong>
-                  <span>vCPU-min</span>
+                  <span>
+                    GiB · {approval.resourceEnvelope.diskHeadroomGiB} free
+                  </span>
                 </div>
               </div>
               <div className="approval-guards">
@@ -545,6 +551,7 @@ export function ExperimentConsole() {
                 <span>OUTBOUND NETWORK BLOCKED</span>
                 <span>ONE BRANCH AT A TIME</span>
                 <span>COMMON ANCESTOR</span>
+                <span>DISK QUOTA PROVEN</span>
               </div>
               <div className="approval-actions">
                 <button

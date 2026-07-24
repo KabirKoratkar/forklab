@@ -147,6 +147,14 @@ In the direct experiment console, run the local rehearsal first. To create real
 VMs, click the no-compute Daytona inspection, verify the resolved resource
 profile, and then approve the final checkpoint.
 `DAYTONA_VM_SNAPSHOT` must name a Linux or Windows VM snapshot because Daytona
-filesystem forks are VM-only. This account is configured with `windows-small`;
-the workload uses relative paths and `python` so the same code also runs on
-Linux VM snapshots.
+filesystem forks are VM-only. This account is configured with
+`daytona-vm-small` (1 vCPU, 1 GiB memory, 3 GiB disk). The no-compute preflight
+calculates `snapshot disk × (seed + peak forks)` against
+`DAYTONA_DISK_QUOTA_GIB` and refuses approval if the fleet cannot fit. With one
+active fork, the configured peak is 6 GiB inside the current 30 GiB tier.
+
+Every real experiment becomes one Braintrust trace with a child span per
+counterfactual world. The root trace scores world completion, common-ancestor
+provenance, common random numbers, placebo fidelity, positive-control
+direction, infrastructure fit, and overall causal validity. `npm run eval`
+also publishes deterministic policy and Daytona-capacity regression suites.

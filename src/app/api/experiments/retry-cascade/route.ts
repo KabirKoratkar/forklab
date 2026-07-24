@@ -13,8 +13,11 @@ import {
   retryCascadeRequestSchema,
 } from "@/lib/experiments/retry-cascade";
 import {
+  assertDaytonaForkDiskCapacity,
   assertNoActiveForkLabFleet,
+  getDaytonaDiskQuotaGiB,
   getDaytonaSnapshotResources,
+  type DaytonaForkDiskEnvelope,
   type DaytonaSnapshotResources,
 } from "@/lib/sponsors/daytona";
 
@@ -384,12 +387,18 @@ export async function POST(request: Request) {
       );
     }
 
+    const budget = calculateSandboxBudget(normalizedRequest);
     let snapshotResources: DaytonaSnapshotResources;
+    let diskEnvelope: DaytonaForkDiskEnvelope;
     try {
       [snapshotResources] = await Promise.all([
         getDaytonaSnapshotResources(snapshot),
         assertNoActiveForkLabFleet(),
       ]);
+      diskEnvelope = assertDaytonaForkDiskCapacity(
+        snapshotResources,
+        budget.maxConcurrency,
+      );
     } catch (error) {
       return NextResponse.json(
         { ok: false, error: publicError(error) },
@@ -414,7 +423,10 @@ export async function POST(request: Request) {
     const approvalToken = randomBytes(32).toString("base64url");
     const expiresAt = Date.now() + APPROVAL_TTL_MS;
     const approvals = getApprovalRecords();
-    const snapshotFingerprint = hashJson(snapshotResources);
+    const snapshotFingerprint = hashJson({
+      snapshotResources,
+      diskQuotaGiB: diskEnvelope.diskQuotaGiB,
+    });
 
     for (const [token, approval] of approvals) {
       if (approval.idempotencyKey === idempotencyKey) {
@@ -428,7 +440,6 @@ export async function POST(request: Request) {
       expiresAt,
     });
 
-    const budget = calculateSandboxBudget(normalizedRequest);
     return NextResponse.json({
       ok: true,
       approvalToken,
@@ -439,6 +450,9 @@ export async function POST(request: Request) {
         memoryGiBMinutes:
           budget.approvedSandboxMinutes * snapshotResources.memoryGiB,
         gpuMinutes: budget.approvedSandboxMinutes * snapshotResources.gpu,
+        peakDiskGiB: diskEnvelope.peakDiskGiB,
+        diskQuotaGiB: diskEnvelope.diskQuotaGiB,
+        diskHeadroomGiB: diskEnvelope.headroomGiB,
       },
     });
   }
@@ -498,8 +512,16 @@ export async function POST(request: Request) {
   try {
     approvedSnapshotResources =
       await getDaytonaSnapshotResources(snapshot);
+    const diskEnvelope = assertDaytonaForkDiskCapacity(
+      approvedSnapshotResources,
+      normalizedRequest.budget.maxConcurrency,
+      getDaytonaDiskQuotaGiB(),
+    );
     if (
-      hashJson(approvedSnapshotResources) !==
+      hashJson({
+        snapshotResources: approvedSnapshotResources,
+        diskQuotaGiB: diskEnvelope.diskQuotaGiB,
+      }) !==
       approval.snapshotFingerprint
     ) {
       approvals.delete(approvalToken as string);

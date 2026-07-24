@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import type { Sandbox } from "@daytona/sdk";
+import type { Span } from "braintrust";
 
 import { RETRY_CASCADE_PYTHON_SOURCE } from "@/lib/experiments/retry-cascade-python";
 import {
@@ -18,11 +19,14 @@ import {
   type WorldResult,
 } from "@/lib/experiments/retry-cascade";
 import {
+  finishBraintrustChildSpan,
   finishBraintrustSpan,
+  startBraintrustChildSpan,
   startBraintrustSpan,
 } from "@/lib/sponsors/braintrust";
 import {
   assertNoActiveForkLabFleet,
+  calculateDaytonaForkDiskEnvelope,
   createWorldSeed,
   deleteSandboxSafely,
   deleteSandboxesWithPrefix,
@@ -335,6 +339,7 @@ async function executeInDaytona(
   workloadSha256: string,
   signal?: AbortSignal,
   approvedSnapshotResources?: DaytonaSnapshotResources,
+  trace?: Span,
 ): Promise<{
   seedSandboxId: string;
   snapshotResources: DaytonaSnapshotResources;
@@ -382,6 +387,7 @@ async function executeInDaytona(
       experimentId,
       snapshot: vmSnapshot,
       approvedSnapshotResources,
+      peakForks: request.budget.maxConcurrency,
       ttlMinutes: budget.seedTtlMinutes,
       timeoutSeconds: SEED_CREATE_TIMEOUT_SECONDS,
     });
@@ -401,6 +407,22 @@ async function executeInDaytona(
       request.interventions,
       request.budget.maxConcurrency,
       async (intervention) => {
+        const worldTrace = startBraintrustChildSpan({
+          parent: trace,
+          name: `counterfactual-world:${intervention}`,
+          input: {
+            intervention,
+            seed: request.seed,
+            episodes: request.budget.episodes,
+            agents: request.budget.agents,
+            ticks: request.budget.ticks,
+            workloadSha256,
+          },
+          metadata: {
+            experimentId,
+            execution: "daytona-fork",
+          },
+        });
         console.info("[retry-cascade] world started", {
           experimentId,
           intervention,
@@ -419,8 +441,44 @@ async function executeInDaytona(
             intervention,
             elapsedMs: world.elapsedMs,
           });
+          finishBraintrustChildSpan(worldTrace, {
+            output: {
+              sandboxId: world.sandboxId,
+              parentSandboxId: world.parentSandboxId,
+              workloadSha256: world.workloadSha256,
+              cascadeProbability:
+                world.metrics.cascadeProbability,
+              retryAmplification:
+                world.metrics.retryAmplification,
+              meanComputeUnits: world.metrics.meanComputeUnits,
+              pairedEpisodes: world.metrics.episodes,
+            },
+            scores: {
+              world_completed: 1,
+              workload_verified:
+                world.workloadSha256 === workloadSha256 ? 1 : 0,
+              common_ancestor:
+                world.parentSandboxId === seed?.id ? 1 : 0,
+            },
+            metadata: {
+              intervention,
+              elapsedMs: world.elapsedMs,
+            },
+          });
           return world;
         } catch (error) {
+          finishBraintrustChildSpan(worldTrace, {
+            error: describeExperimentError(error),
+            scores: {
+              world_completed: 0,
+              workload_verified: 0,
+              common_ancestor: 0,
+            },
+            metadata: {
+              intervention,
+              failurePhase: classifyWorldFailure(error),
+            },
+          });
           console.error("[retry-cascade] world failed", {
             experimentId,
             intervention,
@@ -599,6 +657,7 @@ export async function runRetryCascadeExperiment(
             workloadSha256,
             options.signal,
             options.approvedSnapshotResources,
+            trace,
           )
         : {
             worlds: request.interventions.map((intervention) =>
@@ -649,6 +708,18 @@ export async function runRetryCascadeExperiment(
       (world) => world.intervention === "increased_latency",
     );
     const topComparison = result.comparisons[0];
+    const diskEnvelope = result.budget.snapshotResources
+      ? calculateDaytonaForkDiskEnvelope(
+          result.budget.snapshotResources,
+          result.budget.maxConcurrency,
+        )
+      : undefined;
+    const causalValidity =
+      result.mode === "execute" &&
+      result.failures.length === 0 &&
+      result.provenance.commonAncestor &&
+      result.provenance.commonRandomNumbers &&
+      Boolean(baseline && placebo && latency);
 
     await finishBraintrustSpan(trace, {
       output: {
@@ -667,7 +738,11 @@ export async function runRetryCascadeExperiment(
         world_completion:
           result.worlds.length / result.budget.worlds,
         budget_compliance: 1,
+        infrastructure_fit:
+          diskEnvelope === undefined || diskEnvelope.fits ? 1 : 0,
+        common_ancestor: result.provenance.commonAncestor ? 1 : 0,
         common_random_numbers: result.provenance.commonRandomNumbers ? 1 : 0,
+        causal_validity: causalValidity ? 1 : 0,
         placebo_fidelity:
           baseline &&
           placebo &&
@@ -693,6 +768,9 @@ export async function runRetryCascadeExperiment(
         winner: result.decision.winner,
         worldsCompleted: result.worlds.length,
         worldsFailed: result.failures.length,
+        snapshot: result.budget.snapshotResources?.snapshot,
+        peakDiskGiB: diskEnvelope?.peakDiskGiB,
+        diskQuotaGiB: diskEnvelope?.diskQuotaGiB,
       },
     });
 

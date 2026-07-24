@@ -24,6 +24,10 @@ import {
   type RetryIntervention,
   type WorldResult,
 } from "../src/lib/experiments/retry-cascade";
+import {
+  assertDaytonaForkDiskCapacity,
+  calculateDaytonaForkDiskEnvelope,
+} from "../src/lib/sponsors/daytona";
 
 function worldWithCascadeOutcomes(
   intervention: RetryIntervention,
@@ -100,6 +104,44 @@ describe("retry-cascade experiment contract", () => {
         interventions: ["retry_jitter", "failure_broadcast"],
       }),
     ).toThrow(/baseline/);
+  });
+});
+
+describe("Daytona fork quota preflight", () => {
+  const smallVm = {
+    snapshotId: "snapshot-small",
+    snapshot: "daytona-vm-small",
+    sandboxClass: "linux-vm" as const,
+    cpu: 1,
+    memoryGiB: 1,
+    gpu: 0,
+    diskGiB: 3,
+  };
+
+  it("accounts for the seed and every simultaneously active fork", () => {
+    expect(calculateDaytonaForkDiskEnvelope(smallVm, 1, 30)).toEqual({
+      seedDiskGiB: 3,
+      peakForks: 1,
+      peakDiskGiB: 6,
+      diskQuotaGiB: 30,
+      headroomGiB: 24,
+      fits: true,
+    });
+  });
+
+  it("rejects the old 30 GiB VM before paid compute starts", () => {
+    expect(() =>
+      assertDaytonaForkDiskCapacity(
+        {
+          ...smallVm,
+          snapshot: "windows-small",
+          sandboxClass: "windows",
+          diskGiB: 30,
+        },
+        1,
+        30,
+      ),
+    ).toThrow(/requires 60 GiB.*30 GiB account limit/i);
   });
 });
 

@@ -18,12 +18,12 @@ vi.mock("@/lib/sponsors/daytona", async (importOriginal) => {
     assertNoActiveForkLabFleet: vi.fn(async () => undefined),
     getDaytonaSnapshotResources: vi.fn(async () => ({
       snapshotId: "snapshot-test-001",
-      snapshot: "windows-small",
-      sandboxClass: "windows" as const,
+      snapshot: "daytona-vm-small",
+      sandboxClass: "linux-vm" as const,
       cpu: 1,
-      memoryGiB: 4,
+      memoryGiB: 1,
       gpu: 0,
-      diskGiB: 30,
+      diskGiB: 3,
     })),
   };
 });
@@ -73,23 +73,25 @@ function jsonRequest(body: unknown, headers: Record<string, string> = {}) {
 describe("paid execution HTTP boundary", () => {
   const previousExecutionGate = process.env.FORKLAB_DAYTONA_EXECUTION;
   const previousSnapshot = process.env.DAYTONA_VM_SNAPSHOT;
+  const previousDiskQuota = process.env.DAYTONA_DISK_QUOTA_GIB;
 
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.FORKLAB_DAYTONA_EXECUTION = "enabled";
-    process.env.DAYTONA_VM_SNAPSHOT = "windows-small";
+    process.env.DAYTONA_VM_SNAPSHOT = "daytona-vm-small";
+    process.env.DAYTONA_DISK_QUOTA_GIB = "30";
     globalThis.__forklabDaytonaApprovals = undefined;
     globalThis.__forklabApprovalGenerations = undefined;
     globalThis.__forklabDaytonaExecutions = undefined;
     globalThis.__forklabActiveDaytonaExecution = undefined;
     vi.mocked(getDaytonaSnapshotResources).mockResolvedValue({
       snapshotId: "snapshot-test-001",
-      snapshot: "windows-small",
-      sandboxClass: "windows",
+      snapshot: "daytona-vm-small",
+      sandboxClass: "linux-vm",
       cpu: 1,
-      memoryGiB: 4,
+      memoryGiB: 1,
       gpu: 0,
-      diskGiB: 30,
+      diskGiB: 3,
     });
   });
 
@@ -103,6 +105,11 @@ describe("paid execution HTTP boundary", () => {
       delete process.env.DAYTONA_VM_SNAPSHOT;
     } else {
       process.env.DAYTONA_VM_SNAPSHOT = previousSnapshot;
+    }
+    if (previousDiskQuota === undefined) {
+      delete process.env.DAYTONA_DISK_QUOTA_GIB;
+    } else {
+      process.env.DAYTONA_DISK_QUOTA_GIB = previousDiskQuota;
     }
   });
 
@@ -182,12 +189,15 @@ describe("paid execution HTTP boundary", () => {
     expect(approval.approvalToken).toMatch(/^[A-Za-z0-9_-]{40,}$/);
     expect(approval.snapshotResources).toMatchObject({
       cpu: 1,
-      memoryGiB: 4,
+      memoryGiB: 1,
     });
     expect(approval.resourceEnvelope).toEqual({
       vCpuMinutes: 133,
-      memoryGiBMinutes: 532,
+      memoryGiBMinutes: 133,
       gpuMinutes: 0,
+      peakDiskGiB: 6,
+      diskQuotaGiB: 30,
+      diskHeadroomGiB: 24,
     });
 
     const mismatched = await POST(
@@ -201,6 +211,33 @@ describe("paid execution HTTP boundary", () => {
     );
 
     expect(mismatched.status).toBe(403);
+  });
+
+  it("refuses approval when the seed and peak forks exceed disk quota", async () => {
+    vi.mocked(getDaytonaSnapshotResources).mockResolvedValueOnce({
+      snapshotId: "snapshot-windows-001",
+      snapshot: "windows-small",
+      sandboxClass: "windows",
+      cpu: 1,
+      memoryGiB: 4,
+      gpu: 0,
+      diskGiB: 30,
+    });
+
+    const response = await POST(
+      jsonRequest({
+        action: "prepare",
+        idempotencyKey: IDEMPOTENCY_KEY,
+        request: {},
+      }),
+    );
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/requires 60 GiB.*30 GiB account limit/i),
+    });
+    expect(runRetryCascadeExperiment).not.toHaveBeenCalled();
   });
 
   it("invalidates approval if the configured VM profile changes", async () => {
@@ -222,7 +259,7 @@ describe("paid execution HTTP boundary", () => {
       cpu: 2,
       memoryGiB: 8,
       gpu: 0,
-      diskGiB: 50,
+      diskGiB: 10,
     });
 
     const response = await POST(
@@ -323,12 +360,12 @@ describe("paid execution HTTP boundary", () => {
     );
     resolveSnapshot?.({
       snapshotId: "snapshot-test-001",
-      snapshot: "windows-small",
-      sandboxClass: "windows",
+      snapshot: "daytona-vm-small",
+      sandboxClass: "linux-vm",
       cpu: 1,
-      memoryGiB: 4,
+      memoryGiB: 1,
       gpu: 0,
-      diskGiB: 30,
+      diskGiB: 3,
     });
 
     expect((await execution).status).toBe(409);
