@@ -5,7 +5,9 @@ export const DEFAULT_FIREWORKS_MODEL =
 
 export function getFireworksModel() {
   if (!process.env.FIREWORKS_API_KEY) {
-    throw new Error("FIREWORKS_API_KEY is required for agent inference");
+    throw new Error(
+      "FIREWORKS_API_KEY is required for result interpretation",
+    );
   }
 
   return fireworks(

@@ -1,27 +1,42 @@
-import { ControlRoom } from "@/components/control-room";
+import { ExperimentConsole } from "@/components/experiment-console";
+import {
+  calculateSandboxBudget,
+  retryCascadeRequestSchema,
+} from "@/lib/experiments/retry-cascade";
 import { getSponsorReadiness } from "@/lib/sponsors/readiness";
+
+const defaultBudget = calculateSandboxBudget(
+  retryCascadeRequestSchema.parse({}),
+);
 
 const acquisitionQueue = [
   {
     rank: "01",
-    intervention: "Counterfactual feature ablation",
-    target: "Leakage vs. generalization",
-    eig: "0.74 bits",
-    worlds: "6",
+    intervention: "Broadcast + retry jitter",
+    target: "Coordination × desynchronization",
+    score: "2.53 b/CU",
+    worlds: "01",
   },
   {
     rank: "02",
-    intervention: "Temporal boundary perturbation",
-    target: "Hidden regime dependency",
-    eig: "0.51 bits",
-    worlds: "4",
+    intervention: "Failure-state broadcast",
+    target: "Shared causal state",
+    score: "2.48 b/CU",
+    worlds: "01",
   },
   {
     rank: "03",
-    intervention: "Synthetic minority manifold",
-    target: "Support coverage failure",
-    eig: "0.38 bits",
-    worlds: "8",
+    intervention: "Retry jitter",
+    target: "Temporal decorrelation",
+    score: "2.38 b/CU",
+    worlds: "01",
+  },
+  {
+    rank: "04",
+    intervention: "Randomized placebo",
+    target: "Counterfactual validity",
+    score: "0.00 b/CU",
+    worlds: "01",
   },
 ];
 
@@ -38,27 +53,30 @@ export default function Home() {
           <em>/ control plane</em>
         </div>
         <div className="topbar-status">
-          <span>{configured}/4 runtime adapters ready</span>
+          <span>
+            {configured}/{sponsors.length} runtime adapters ready
+          </span>
           <span className="status-orb" aria-hidden="true" />
         </div>
       </nav>
 
       <section className="hero">
         <div className="hero-copy">
-          <span className="kicker">ACTIVE CAUSAL DATA ACQUISITION</span>
+          <span className="kicker">DISTRIBUTED FAILURE IMMUNOLOGY</span>
           <h1>
-            Don’t analyze the dataset.
+            When one agent fails,
             <br />
-            Decide what data should <span>exist next.</span>
+            every peer learns <span>before the cascade.</span>
           </h1>
           <p>
-            ForkLab spends compute like a scientist: it chooses the intervention
-            most likely to collapse uncertainty, executes isolated counterfactual
-            worlds, and feeds the evidence back into the next decision.
+            ForkLab turns a retry storm into a causal experiment. It creates
+            eight isolated worlds from one immutable snapshot, changes exactly
+            one coordination mechanism per world, and measures which policy
+            stops local failure from becoming fleet failure.
           </p>
           <div className="hero-actions">
             <a href="#operator" className="primary-action">
-              Open operator channel <span>↗</span>
+              Open experiment console <span>↗</span>
             </a>
             <a href="/api/health" className="secondary-action">
               Inspect runtime JSON
@@ -66,7 +84,10 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="equation-card" aria-label="Acquisition utility function">
+        <div
+          className="equation-card"
+          aria-label="Paired causal evidence per compute utility"
+        >
           <div className="equation-top">
             <span>POLICY / 001</span>
             <span>LIVE SPEC</span>
@@ -77,27 +98,28 @@ export default function Home() {
             <span className="variable">x</span>
             <span>) = </span>
             <span className="fraction">
-              <span>EIG(x)</span>
+              <span>I<sub>paired</sub>(x)</span>
               <i />
-              <span>C<sub>compute</sub> + C<sub>latency</sub></span>
+              <span>C<sub>compute</sub>(x)</span>
             </span>
-            <span> + N(x) − R(x)</span>
           </div>
           <div className="signal-grid">
             <div>
-              <small>PRIOR ENTROPY</small>
-              <strong>1.82</strong>
-              <span>bits</span>
-            </div>
-            <div>
-              <small>STOP THRESHOLD</small>
-              <strong>0.16</strong>
-              <span>bits</span>
-            </div>
-            <div>
               <small>WORLD BUDGET</small>
-              <strong>18</strong>
-              <span>forks</span>
+              <strong>{String(defaultBudget.worlds).padStart(2, "0")}</strong>
+              <span>worlds</span>
+            </div>
+            <div>
+              <small>PEAK CONCURRENCY</small>
+              <strong>
+                {String(defaultBudget.maxConcurrency).padStart(2, "0")}
+              </strong>
+              <span>worlds</span>
+            </div>
+            <div>
+              <small>APPROVED ENVELOPE</small>
+              <strong>{defaultBudget.approvedSandboxMinutes}</strong>
+              <span>sandbox-min</span>
             </div>
           </div>
           <div className="waveform" aria-hidden="true">
@@ -149,7 +171,7 @@ export default function Home() {
       <section className="queue-section">
         <div className="section-label">
           <span>02</span>
-          <p>Candidate interventions</p>
+          <p>Pre-registered causal worlds</p>
           <i />
         </div>
         <div className="queue-panel">
@@ -157,7 +179,7 @@ export default function Home() {
             <span>RANK</span>
             <span>INTERVENTION</span>
             <span>HYPOTHESIS TARGET</span>
-            <span>EXPECTED GAIN</span>
+            <span>DRY-RUN UTILITY</span>
             <span>WORLDS</span>
           </div>
           {acquisitionQueue.map((item) => (
@@ -165,7 +187,7 @@ export default function Home() {
               <span className="rank">{item.rank}</span>
               <strong>{item.intervention}</strong>
               <span>{item.target}</span>
-              <span className="gain">{item.eig}</span>
+              <span className="gain">{item.score}</span>
               <span className="worlds">{item.worlds}</span>
             </div>
           ))}
@@ -173,12 +195,12 @@ export default function Home() {
       </section>
 
       <div id="operator">
-        <ControlRoom />
+        <ExperimentConsole />
       </div>
 
       <footer>
         <span>FORKLAB / DAYTONA HACKSPRINT 05</span>
-        <span>MAKE THE MISSING EVIDENCE</span>
+        <span>PROPAGATE FAILURE STATE — NOT FAILURE</span>
       </footer>
     </main>
   );

@@ -1,7 +1,12 @@
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+
+const localEnvPath = join(process.cwd(), ".env.local");
+if (existsSync(localEnvPath)) {
+  process.loadEnvFile(localEnvPath);
+}
 
 const candidates = [
   process.env.BT_BIN,

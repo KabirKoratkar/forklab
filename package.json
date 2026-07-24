@@ -4,19 +4,17 @@
   "private": true,
   "description": "Active causal data acquisition across isolated counterfactual worlds.",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --hostname 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "doctor": "node scripts/doctor.mjs",
-    "eval": "node scripts/braintrust.mjs eval evals/forklab.eval.ts"
+    "eval": "node scripts/braintrust.mjs eval evals/"
   },
   "dependencies": {
     "@ai-sdk/fireworks": "^3.0.15",
-    "@copilotkit/react-core": "^1.63.2",
-    "@copilotkit/runtime": "^1.63.2",
     "@daytona/sdk": "^0.200.1",
     "ai": "^7.0.37",
     "braintrust": "^3.24.0",

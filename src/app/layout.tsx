@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
-import { Providers } from "@/app/providers";
 import "./globals.css";
-import "@copilotkit/react-core/v2/styles.css";
 
 const geist = Geist({
   variable: "--font-geist-sans",
@@ -16,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ForkLab — Causal Acquisition Engine",
+  title: "ForkLab — Distributed Failure Immunology",
   description:
-    "Choose which evidence should exist next, then generate it in isolated worlds.",
+    "Fork one agent fleet into controlled worlds and discover which coordination policy prevents a local failure from cascading.",
 };
 
 export default function RootLayout({
@@ -29,7 +27,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${geist.variable} ${geistMono.variable}`}>
-        <Providers>{children}</Providers>
+        {children}
       </body>
     </html>
   );
