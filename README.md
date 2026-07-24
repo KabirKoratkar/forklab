@@ -95,6 +95,14 @@ bounded by its command timeout, followed by explicit cleanup and its TTL
 fail-safe. The execution result also records the resolved snapshot class, CPU,
 memory, GPU, and disk alongside the sandbox-minute budget.
 
+World execution is failure-isolated. If an individual Daytona fork cannot
+provision, execute, or clean up, ForkLab records the intervention, lifecycle
+phase, and bounded provider error, then continues the remaining worlds already
+inside the approved budget. Surviving baseline-aligned pairs are returned as
+explicitly provisional evidence; a missing baseline withholds the causal
+decision entirely. Fleet-level reconciliation must still confirm zero matching
+sandboxes before any partial result is returned.
+
 Real execution is intentionally restricted to a loopback-bound host. The paid
 endpoint additionally requires same-origin JSON, a one-time 256-bit approval
 token, request-bound idempotency, and the account-wide Daytona fleet preflight.

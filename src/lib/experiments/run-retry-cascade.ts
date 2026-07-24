@@ -14,6 +14,7 @@ import {
   type RetryCascadeExperimentResult,
   type RetryCascadeRequest,
   type RetryIntervention,
+  type WorldFailure,
   type WorldResult,
 } from "@/lib/experiments/retry-cascade";
 import {
@@ -57,6 +58,71 @@ function boundedOutput(value: string, maximum = 2_000): string {
     return value;
   }
   return `${value.slice(0, maximum)}… [truncated]`;
+}
+
+export function describeExperimentError(
+  error: unknown,
+  maximum = 1_000,
+): string {
+  const describe = (value: unknown, depth: number): string => {
+    if (depth > 4) {
+      return "nested error depth exceeded";
+    }
+    if (value instanceof AggregateError) {
+      const nested = Array.from(value.errors)
+        .map((candidate) => describe(candidate, depth + 1))
+        .filter(Boolean);
+      return nested.length > 0
+        ? `${value.message}: ${nested.join(" | ")}`
+        : value.message;
+    }
+    if (value instanceof Error) {
+      const cause =
+        "cause" in value && value.cause
+          ? describe(value.cause, depth + 1)
+          : "";
+      return cause ? `${value.message}: ${cause}` : value.message;
+    }
+    return String(value);
+  };
+
+  return boundedOutput(describe(error, 0), maximum);
+}
+
+function classifyWorldFailure(error: unknown): WorldFailure["phase"] {
+  const message = describeExperimentError(error).toLowerCase();
+  if (
+    message.includes("cleanup") ||
+    message.includes("cleaned") ||
+    message.includes("delete")
+  ) {
+    return "cleanup";
+  }
+  if (
+    message.includes("ttl") ||
+    message.includes("network") ||
+    message.includes("label")
+  ) {
+    return "configure";
+  }
+  if (
+    message.includes("workload") ||
+    message.includes("command") ||
+    message.includes("stdout") ||
+    message.includes("exited") ||
+    message.includes("timeout")
+  ) {
+    return "execute";
+  }
+  if (
+    message.includes("_experimental_fork") ||
+    message.includes("fork failed") ||
+    message.includes("disk limit") ||
+    message.includes("concurrency limit")
+  ) {
+    return "fork";
+  }
+  return "unknown";
 }
 
 export function parseWorkloadResult(
@@ -108,14 +174,21 @@ export function parseWorkloadResult(
   return metrics;
 }
 
-async function mapWithConcurrency<T, R>(
+export async function mapWithConcurrency<T, R>(
   values: T[],
   concurrency: number,
   map: (value: T, index: number) => Promise<R>,
   signal?: AbortSignal,
-): Promise<R[]> {
-  const results = new Array<R>(values.length);
-  const errors: unknown[] = [];
+): Promise<{
+  results: Array<{ index: number; value: T; result: R }>;
+  failures: Array<{ index: number; value: T; error: unknown }>;
+}> {
+  const results: Array<{ index: number; value: T; result: R }> = [];
+  const failures: Array<{
+    index: number;
+    value: T;
+    error: unknown;
+  }> = [];
   let cursor = 0;
   let stopped = false;
 
@@ -124,21 +197,30 @@ async function mapWithConcurrency<T, R>(
       try {
         throwIfAborted(signal);
       } catch (error) {
-        if (errors.length === 0) {
-          errors.push(error);
-        }
+        failures.push({
+          index: cursor,
+          value: values[cursor] as T,
+          error,
+        });
         stopped = true;
         return;
       }
 
       const index = cursor;
+      const value = values[index] as T;
       cursor += 1;
       try {
-        results[index] = await map(values[index] as T, index);
+        results.push({
+          index,
+          value,
+          result: await map(value, index),
+        });
       } catch (error) {
-        errors.push(error);
-        stopped = true;
-        return;
+        failures.push({ index, value, error });
+        if (signal?.aborted) {
+          stopped = true;
+          return;
+        }
       }
     }
   };
@@ -150,14 +232,14 @@ async function mapWithConcurrency<T, R>(
     ),
   );
 
-  if (errors.length > 0) {
-    throw new AggregateError(
-      errors,
-      `${errors.length} of ${values.length} counterfactual worlds failed`,
-    );
+  if (signal?.aborted) {
+    throw failures.at(-1)?.error ?? new Error("experiment was aborted");
   }
 
-  return results;
+  return {
+    results: results.sort((left, right) => left.index - right.index),
+    failures: failures.sort((left, right) => left.index - right.index),
+  };
 }
 
 function localWorld(
@@ -257,6 +339,7 @@ async function executeInDaytona(
   seedSandboxId: string;
   snapshotResources: DaytonaSnapshotResources;
   worlds: WorldResult[];
+  failures: WorldFailure[];
 }> {
   const budget = calculateSandboxBudget(request);
   const runPrefix = `forklab-${experimentId}-`;
@@ -283,6 +366,7 @@ async function executeInDaytona(
   let snapshotResources: DaytonaSnapshotResources | undefined;
   let launchAttempted = false;
   let primaryError: unknown;
+  let worldFailures: WorldFailure[] = [];
 
   try {
     throwIfAborted(signal);
@@ -313,25 +397,60 @@ async function executeInDaytona(
     );
     throwIfAborted(signal);
 
-    const worlds = await mapWithConcurrency(
+    const execution = await mapWithConcurrency(
       request.interventions,
       request.budget.maxConcurrency,
-      (intervention) =>
-        daytonaWorld(
-          seed as Sandbox,
+      async (intervention) => {
+        console.info("[retry-cascade] world started", {
           experimentId,
           intervention,
-          request,
-          workloadSha256,
-          signal,
-        ),
+        });
+        try {
+          const world = await daytonaWorld(
+            seed as Sandbox,
+            experimentId,
+            intervention,
+            request,
+            workloadSha256,
+            signal,
+          );
+          console.info("[retry-cascade] world completed", {
+            experimentId,
+            intervention,
+            elapsedMs: world.elapsedMs,
+          });
+          return world;
+        } catch (error) {
+          console.error("[retry-cascade] world failed", {
+            experimentId,
+            intervention,
+            error: describeExperimentError(error),
+          });
+          throw error;
+        }
+      },
       signal,
     );
+    const worlds = execution.results.map(({ result }) => result);
+    worldFailures = execution.failures.map(({ value, error }) => ({
+      intervention: value,
+      label: INTERVENTION_METADATA[value].label,
+      phase: classifyWorldFailure(error),
+      error: describeExperimentError(error),
+    }));
+
+    if (worlds.length === 0) {
+      throw new AggregateError(
+        execution.failures.map(({ error }) => error),
+        `all ${request.interventions.length} counterfactual worlds failed`,
+      );
+    }
 
     return {
       seedSandboxId: seed.id,
       snapshotResources,
       worlds,
+      failures: worldFailures,
     };
   } catch (error) {
     primaryError = error;
@@ -345,7 +464,9 @@ async function executeInDaytona(
         // verified sweep is sufficient. On failure, poll for at least the
         // largest Daytona create/fork timeout to catch late-visible sandboxes.
         horizonSeconds:
-          primaryError && launchAttempted ? reconciliationHorizonSeconds : 0,
+          (primaryError || worldFailures.length > 0) && launchAttempted
+            ? reconciliationHorizonSeconds
+            : 0,
       });
     } catch (error) {
       cleanupErrors.push(error);
@@ -383,17 +504,32 @@ function createExperimentId(seed: number): string {
 function buildDecision(
   worlds: WorldResult[],
   comparisons: ReturnType<typeof summarizeComparisons>,
+  failures: WorldFailure[],
 ) {
-  const bestComparison = comparisons[0];
-  if (!bestComparison) {
-    throw new Error("at least one non-baseline world is required");
-  }
-
   const baseline = worlds.find(
     (world) => world.intervention === "baseline",
   )?.metrics;
   if (!baseline) {
-    throw new Error("baseline world is missing");
+    return {
+      winner: null,
+      conclusion:
+        "Causal decision withheld because the baseline world did not return valid evidence.",
+      stopReason: `${worlds.length} of ${
+        worlds.length + failures.length
+      } pre-registered worlds completed; the result is incomplete.`,
+    };
+  }
+
+  const bestComparison = comparisons[0];
+  if (!bestComparison) {
+    return {
+      winner: null,
+      conclusion:
+        "Causal decision withheld because no non-baseline world returned valid paired evidence.",
+      stopReason: `${worlds.length} of ${
+        worlds.length + failures.length
+      } pre-registered worlds completed; the result is incomplete.`,
+    };
   }
 
   const winner =
@@ -405,7 +541,7 @@ function buildDecision(
     throw new Error(`winning world ${winner.intervention} is missing`);
   }
 
-  const conclusion =
+  const causalConclusion =
     winner && winnerWorld
       ? `${winner.label} reduced cascade probability by ${(
           winner.absoluteRiskReduction * 100
@@ -417,12 +553,20 @@ function buildDecision(
       : `No tested intervention reduced cascade probability versus the ${(baseline.cascadeProbability * 100).toFixed(
           1,
         )}% baseline.`;
+  const conclusion =
+    failures.length > 0
+      ? `${causalConclusion} This decision is provisional because ${failures.length} pre-registered world${failures.length === 1 ? "" : "s"} failed.`
+      : causalConclusion;
 
   return {
     winner: winner?.intervention ?? null,
     conclusion,
     stopReason:
-      "All pre-registered worlds completed; the fixed world budget was exhausted.",
+      failures.length > 0
+        ? `${worlds.length} of ${
+            worlds.length + failures.length
+          } pre-registered worlds completed; failed worlds were excluded from paired inference.`
+        : "All pre-registered worlds completed; the fixed world budget was exhausted.",
   };
 }
 
@@ -460,10 +604,15 @@ export async function runRetryCascadeExperiment(
             worlds: request.interventions.map((intervention) =>
               localWorld(intervention, request, workloadSha256),
             ),
+            failures: [],
             seedSandboxId: undefined,
             snapshotResources: undefined,
           };
-    const comparisons = summarizeComparisons(execution.worlds);
+    const comparisons = execution.worlds.some(
+      (world) => world.intervention === "baseline",
+    )
+      ? summarizeComparisons(execution.worlds)
+      : [];
     const result = retryCascadeExperimentResultSchema.parse({
       experimentId,
       hypothesis: request.hypothesis,
@@ -482,8 +631,13 @@ export async function runRetryCascadeExperiment(
         seedSandboxId: execution.seedSandboxId,
       },
       worlds: execution.worlds,
+      failures: execution.failures,
       comparisons,
-      decision: buildDecision(execution.worlds, comparisons),
+      decision: buildDecision(
+        execution.worlds,
+        comparisons,
+        execution.failures,
+      ),
     }) satisfies RetryCascadeExperimentResult;
     const baseline = result.worlds.find(
       (world) => world.intervention === "baseline",
@@ -506,8 +660,12 @@ export async function runRetryCascadeExperiment(
           execution: world.execution,
           metrics: world.metrics,
         })),
+        failures: result.failures,
       },
       scores: {
+        completed: result.failures.length === 0 ? 1 : 0,
+        world_completion:
+          result.worlds.length / result.budget.worlds,
         budget_compliance: 1,
         common_random_numbers: result.provenance.commonRandomNumbers ? 1 : 0,
         placebo_fidelity:
@@ -534,13 +692,14 @@ export async function runRetryCascadeExperiment(
       metadata: {
         winner: result.decision.winner,
         worldsCompleted: result.worlds.length,
+        worldsFailed: result.failures.length,
       },
     });
 
     return result;
   } catch (error) {
     await finishBraintrustSpan(trace, {
-      error: error instanceof Error ? error.message : String(error),
+      error: describeExperimentError(error),
       scores: { completed: 0 },
       metadata: { experimentId },
     });

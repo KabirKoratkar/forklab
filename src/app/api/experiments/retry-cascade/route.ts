@@ -3,7 +3,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
-import { runRetryCascadeExperiment } from "@/lib/experiments/run-retry-cascade";
+import {
+  describeExperimentError,
+  runRetryCascadeExperiment,
+} from "@/lib/experiments/run-retry-cascade";
 import {
   INTERVENTION_METADATA,
   calculateSandboxBudget,
@@ -235,10 +238,7 @@ function publicError(error: unknown): string {
       .map((issue) => `${issue.path.join(".") || "request"}: ${issue.message}`)
       .join("; ");
   }
-  if (error instanceof Error) {
-    return error.message.slice(0, 500);
-  }
-  return "The experiment failed for an unknown reason.";
+  return describeExperimentError(error, 1_000);
 }
 
 export async function GET(httpRequest: Request) {

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   ExperimentResultCard,
   parseEnvelope,
 } from "../src/components/experiment-tool-card";
 import {
+  describeExperimentError,
+  mapWithConcurrency,
   parseWorkloadResult,
   runRetryCascadeExperiment,
 } from "../src/lib/experiments/run-retry-cascade";
@@ -14,6 +17,7 @@ import {
   RETRY_INTERVENTIONS,
   retryCascadeMetricsSchema,
   retryCascadeParametersSchema,
+  retryCascadeExperimentResultSchema,
   retryCascadeRequestSchema,
   simulateRetryCascade,
   summarizeComparisons,
@@ -348,5 +352,92 @@ describe("experiment result rendering boundary", () => {
         worlds: expect.any(Array),
       },
     });
+  });
+});
+
+describe("counterfactual world fault isolation", () => {
+  it("continues independent worlds after one branch fails", async () => {
+    const execution = await mapWithConcurrency(
+      ["baseline", "retry_jitter", "failure_broadcast"],
+      1,
+      async (intervention) => {
+        if (intervention === "retry_jitter") {
+          throw new Error("provider fork timed out");
+        }
+        return `${intervention}:complete`;
+      },
+    );
+
+    expect(execution.results.map(({ result }) => result)).toEqual([
+      "baseline:complete",
+      "failure_broadcast:complete",
+    ]);
+    expect(execution.failures).toMatchObject([
+      {
+        index: 1,
+        value: "retry_jitter",
+        error: expect.any(Error),
+      },
+    ]);
+  });
+
+  it("preserves nested provider causes for the local operator", () => {
+    const nested = new AggregateError(
+      [
+        new Error("fork failed", {
+          cause: new Error("Total disk limit exceeded"),
+        }),
+      ],
+      "one world failed",
+    );
+
+    expect(describeExperimentError(nested)).toBe(
+      "one world failed: fork failed: Total disk limit exceeded",
+    );
+  });
+
+  it("validates partial evidence without presenting it as a total failure", async () => {
+    const complete = await runRetryCascadeExperiment({});
+    const failedIntervention = "forced_restart";
+    const partial = retryCascadeExperimentResultSchema.parse({
+      ...complete,
+      worlds: complete.worlds.filter(
+        (world) => world.intervention !== failedIntervention,
+      ),
+      failures: [
+        {
+          intervention: failedIntervention,
+          label: INTERVENTION_METADATA[failedIntervention].label,
+          phase: "fork",
+          error: "provider fork timed out",
+        },
+      ],
+      comparisons: complete.comparisons.filter(
+        (comparison) =>
+          comparison.intervention !== failedIntervention,
+      ),
+      decision: {
+        ...complete.decision,
+        conclusion: `${complete.decision.conclusion} This decision is provisional because 1 pre-registered world failed.`,
+        stopReason:
+          "7 of 8 pre-registered worlds completed; failed worlds were excluded from paired inference.",
+      },
+    });
+
+    expect(partial.worlds).toHaveLength(7);
+    expect(partial.failures).toMatchObject([
+      {
+        intervention: "forced_restart",
+        phase: "fork",
+      },
+    ]);
+    const markup = renderToStaticMarkup(
+      ExperimentResultCard({
+        raw: JSON.stringify({ ok: true, result: partial }),
+      }),
+    );
+    expect(markup).toContain("PROVISIONAL");
+    expect(markup).toContain("Forced fleet restart");
+    expect(markup).toContain("provider fork timed out");
   });
 });

@@ -855,7 +855,8 @@ main {
 
 .approval-lock,
 .evidence-live,
-.evidence-sim {
+.evidence-sim,
+.evidence-partial {
   border: 1px solid #44483f;
   color: var(--muted);
   font-family: var(--font-geist-mono);
@@ -872,6 +873,11 @@ main {
 .evidence-sim {
   border-color: rgba(255, 107, 53, 0.4);
   color: var(--orange);
+}
+
+.evidence-partial {
+  border-color: rgba(255, 196, 61, 0.42);
+  color: #ffc43d;
 }
 
 .approval-metrics,
@@ -1025,6 +1031,47 @@ main {
   font-family: var(--font-geist-mono);
   font-size: 8px;
   text-align: right;
+}
+
+.failed-worlds {
+  border: 1px solid rgba(255, 107, 53, 0.3);
+  margin-top: 18px;
+  padding: 13px;
+}
+
+.failed-worlds > small {
+  color: var(--orange);
+  margin-bottom: 8px;
+}
+
+.failed-worlds > div {
+  align-items: baseline;
+  border-top: 1px solid rgba(255, 107, 53, 0.18);
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 150px 70px 1fr;
+  padding: 10px 0 0;
+}
+
+.failed-worlds strong {
+  font-size: 10px;
+  font-weight: 560;
+}
+
+.failed-worlds span {
+  color: var(--orange);
+  font-family: var(--font-geist-mono);
+  font-size: 7px;
+  text-transform: uppercase;
+}
+
+.failed-worlds p {
+  color: var(--muted);
+  font-family: var(--font-geist-mono);
+  font-size: 7px;
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .provenance-line {
@@ -1206,6 +1253,14 @@ footer {
 
   .world-line {
     grid-template-columns: 108px 1fr 38px;
+  }
+
+  .failed-worlds > div {
+    grid-template-columns: 1fr auto;
+  }
+
+  .failed-worlds p {
+    grid-column: 1 / -1;
   }
 
   .panel-heading {

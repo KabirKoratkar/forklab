@@ -196,11 +196,7 @@ export function ExperimentConsole() {
       );
       setResultEnvelope(payload);
       if (!response.ok || !payload.ok) {
-        throw new Error(
-          payload.ok
-            ? "Simulation failed."
-            : payload.error ?? "Simulation failed.",
-        );
+        return;
       }
       await interpret(payload.result, controller.signal);
     } catch (simulationError) {
@@ -293,11 +289,7 @@ export function ExperimentConsole() {
       );
       setResultEnvelope(payload);
       if (!response.ok || !payload.ok) {
-        throw new Error(
-          payload.ok
-            ? "Daytona execution failed."
-            : payload.error ?? "Daytona execution failed.",
-        );
+        return;
       }
       await interpret(payload.result, controller.signal);
     } catch (executionError) {

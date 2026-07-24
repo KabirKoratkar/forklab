@@ -71,6 +71,7 @@ export async function POST(request: Request) {
         meanComputeUnits: world.metrics.meanComputeUnits,
       })),
       pairedComparisons: result.comparisons,
+      failedWorlds: result.failures,
       registeredDecision: result.decision,
       provenance: {
         workloadSha256: result.provenance.workloadSha256,

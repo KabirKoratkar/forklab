@@ -92,6 +92,7 @@ export function ExperimentResultCard({ raw }: { raw: string }) {
   );
   const selectedWorld = winner ?? baseline;
   const hasWinner = Boolean(result.decision.winner && winner);
+  const isPartial = result.failures.length > 0;
   const decisionComparison =
     result.comparisons.find(
       (comparison) =>
@@ -104,7 +105,9 @@ export function ExperimentResultCard({ raw }: { raw: string }) {
         <div>
           <small>
             {result.mode === "execute"
-              ? "DAYTONA CAUSAL EVIDENCE"
+              ? isPartial
+                ? "DAYTONA PARTIAL CAUSAL EVIDENCE"
+                : "DAYTONA CAUSAL EVIDENCE"
               : "DETERMINISTIC DRY RUN"}
           </small>
           <h3>
@@ -115,10 +118,18 @@ export function ExperimentResultCard({ raw }: { raw: string }) {
         </div>
         <span
           className={
-            result.mode === "execute" ? "evidence-live" : "evidence-sim"
+            isPartial
+              ? "evidence-partial"
+              : result.mode === "execute"
+                ? "evidence-live"
+                : "evidence-sim"
           }
         >
-          {result.mode === "execute" ? "OBSERVED" : "SIMULATED"}
+          {isPartial
+            ? "PROVISIONAL"
+            : result.mode === "execute"
+              ? "OBSERVED"
+              : "SIMULATED"}
         </span>
       </div>
 
@@ -128,10 +139,11 @@ export function ExperimentResultCard({ raw }: { raw: string }) {
         <div>
           <small>BASELINE CASCADE</small>
           <strong>
-            {((baseline?.metrics.cascadeProbability ?? 0) * 100).toFixed(
-              1,
-            )}
-            %
+            {baseline
+              ? `${(baseline.metrics.cascadeProbability * 100).toFixed(
+                  1,
+                )}%`
+              : "FAILED"}
           </strong>
         </div>
         <div>
@@ -139,22 +151,26 @@ export function ExperimentResultCard({ raw }: { raw: string }) {
             {hasWinner ? "WINNER CASCADE" : "REFERENCE CASCADE"}
           </small>
           <strong>
-            {(
-              (selectedWorld?.metrics.cascadeProbability ?? 0) * 100
-            ).toFixed(1)}
-            %
+            {selectedWorld
+              ? `${(
+                  selectedWorld.metrics.cascadeProbability * 100
+                ).toFixed(1)}%`
+              : "UNAVAILABLE"}
           </strong>
         </div>
         <div>
           <small>RETRY AMPLIFICATION</small>
           <strong>
-            {(selectedWorld?.metrics.retryAmplification ?? 0).toFixed(2)}
-            ×
+            {selectedWorld
+              ? `${selectedWorld.metrics.retryAmplification.toFixed(2)}×`
+              : "UNAVAILABLE"}
           </strong>
         </div>
         <div>
           <small>WORLDS</small>
-          <strong>{result.worlds.length}</strong>
+          <strong>
+            {result.worlds.length}/{result.budget.worlds}
+          </strong>
         </div>
       </div>
 
@@ -183,6 +199,19 @@ export function ExperimentResultCard({ raw }: { raw: string }) {
           </div>
         ))}
       </div>
+
+      {result.failures.length > 0 ? (
+        <div className="failed-worlds">
+          <small>ISOLATED WORLD FAILURES</small>
+          {result.failures.map((failure) => (
+            <div key={failure.intervention}>
+              <strong>{failure.label}</strong>
+              <span>{failure.phase}</span>
+              <p>{failure.error}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       <div className="provenance-line">
         <span>SHA {result.provenance.workloadSha256.slice(0, 12)}</span>

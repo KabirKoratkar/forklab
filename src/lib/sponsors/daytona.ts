@@ -354,7 +354,19 @@ export async function withCounterfactualWorld<T>(
           `branch ${branch.name} failed and could not be cleaned`,
         );
       }
-      throw cleanupError;
+      // Preserve valid evidence when an individual delete call is transient.
+      // The experiment-level prefix reconciler still runs before any result is
+      // returned and remains responsible for proving the account is clean.
+      console.warn(
+        "[retry-cascade] branch cleanup deferred to fleet reconciliation",
+        {
+          branch: branch.name,
+          error:
+            cleanupError instanceof Error
+              ? cleanupError.message
+              : String(cleanupError),
+        },
+      );
     }
   }
 }

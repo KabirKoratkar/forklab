@@ -256,6 +256,21 @@ export const worldResultSchema = z
 
 export type WorldResult = z.infer<typeof worldResultSchema>;
 
+export const worldFailureSchema = z.object({
+  intervention: retryInterventionSchema,
+  label: z.string().min(1),
+  phase: z.enum([
+    "fork",
+    "configure",
+    "execute",
+    "cleanup",
+    "unknown",
+  ]),
+  error: z.string().min(1).max(1_000),
+});
+
+export type WorldFailure = z.infer<typeof worldFailureSchema>;
+
 export const interventionComparisonSchema = z.object({
   intervention: retryInterventionSchema,
   label: z.string().min(1),
@@ -313,7 +328,8 @@ export const retryCascadeExperimentResultSchema = z
       workloadSha256: z.string().length(64),
       seedSandboxId: z.string().optional(),
     }),
-    worlds: z.array(worldResultSchema).min(2).max(MAX_WORLDS),
+    worlds: z.array(worldResultSchema).min(1).max(MAX_WORLDS),
+    failures: z.array(worldFailureSchema).max(MAX_WORLDS).default([]),
     comparisons: z.array(interventionComparisonSchema),
     decision: z.object({
       winner: retryInterventionSchema.nullable(),
@@ -322,14 +338,22 @@ export const retryCascadeExperimentResultSchema = z
     }),
   })
   .superRefine((result, context) => {
-    const interventions = result.worlds.map(
+    const successfulInterventions = result.worlds.map(
       (world) => world.intervention,
     );
+    const failedInterventions = result.failures.map(
+      (failure) => failure.intervention,
+    );
+    const interventions = [
+      ...successfulInterventions,
+      ...failedInterventions,
+    ];
     if (new Set(interventions).size !== interventions.length) {
       context.addIssue({
         code: "custom",
-        path: ["worlds"],
-        message: "result worlds must have unique interventions",
+        path: ["failures"],
+        message:
+          "successful and failed interventions must be unique and disjoint",
       });
     }
     if (
@@ -338,15 +362,17 @@ export const retryCascadeExperimentResultSchema = z
     ) {
       context.addIssue({
         code: "custom",
-        path: ["worlds"],
-        message: "result must contain exactly one baseline world",
+        path: ["failures"],
+        message:
+          "result must account for baseline exactly once as successful or failed",
       });
     }
-    if (result.budget.worlds !== result.worlds.length) {
+    if (result.budget.worlds !== interventions.length) {
       context.addIssue({
         code: "custom",
         path: ["budget", "worlds"],
-        message: "budget world count does not match returned worlds",
+        message:
+          "budget world count does not match successful plus failed worlds",
       });
     }
 
@@ -429,9 +455,13 @@ export const retryCascadeExperimentResultSchema = z
     const comparisonInterventions = result.comparisons.map(
       (comparison) => comparison.intervention,
     );
-    const expectedComparisons = interventions.filter(
-      (intervention) => intervention !== "baseline",
-    );
+    const expectedComparisons = successfulInterventions.includes(
+      "baseline",
+    )
+      ? successfulInterventions.filter(
+          (intervention) => intervention !== "baseline",
+        )
+      : [];
     if (
       result.comparisons.length !== expectedComparisons.length ||
       new Set(comparisonInterventions).size !==
@@ -465,7 +495,7 @@ export const retryCascadeExperimentResultSchema = z
     }
     if (
       result.decision.winner &&
-      (!interventions.includes(result.decision.winner) ||
+      (!successfulInterventions.includes(result.decision.winner) ||
         !comparisonInterventions.includes(result.decision.winner))
     ) {
       context.addIssue({
