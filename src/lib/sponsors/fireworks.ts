@@ -1,7 +1,7 @@
 import { fireworks } from "@ai-sdk/fireworks";
 
 export const DEFAULT_FIREWORKS_MODEL =
-  "accounts/fireworks/models/deepseek-v3p1";
+  "accounts/fireworks/models/deepseek-v4-pro";
 
 export function getFireworksModel() {
   if (!process.env.FIREWORKS_API_KEY) {

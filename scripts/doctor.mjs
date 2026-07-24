@@ -3,6 +3,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
+const localEnvPath = join(process.cwd(), ".env.local");
+if (existsSync(localEnvPath)) {
+  process.loadEnvFile(localEnvPath);
+}
+
 const findExecutable = (name, extraCandidates = []) => {
   const located = spawnSync("which", [name], { encoding: "utf8" });
   const candidates = [

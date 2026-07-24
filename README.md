@@ -44,7 +44,7 @@ which missing evidence is worth creating.
 
 ## Local setup
 
-Requirements: Node.js 20.9 or newer and authenticated sponsor CLIs.
+Requirements: Node.js 20.12 or newer and authenticated sponsor CLIs.
 
 ```bash
 npm install
