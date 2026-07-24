@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
-import { Providers } from "@/app/providers";
 import "./globals.css";
-import "@copilotkit/react-core/v2/styles.css";
 
 const geist = Geist({
   variable: "--font-geist-sans",
@@ -29,7 +27,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${geist.variable} ${geistMono.variable}`}>
-        <Providers>{children}</Providers>
+        {children}
       </body>
     </html>
   );

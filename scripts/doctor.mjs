@@ -90,13 +90,6 @@ for (const [variable, label] of envChecks) {
   console.log(`${ready ? "✓" : "○"} ${label.padEnd(20)} ${ready ? "configured" : `${variable} pending`}`);
 }
 
-const dependenciesReady = existsSync(join(process.cwd(), "node_modules"));
-console.log(
-  `${dependenciesReady ? "✓" : "○"} ${"CopilotKit packages".padEnd(20)} ${
-    dependenciesReady ? "installed" : "run npm install"
-  }`,
-);
-
 const failures = results.filter((result) => !result.ok);
 if (failures.length > 0) {
   process.exitCode = 1;

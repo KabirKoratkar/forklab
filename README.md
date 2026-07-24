@@ -10,17 +10,15 @@ baseline, jitter, failure broadcast, retry-queue headroom, latency injection,
 broadcast+jitter, forced restart, or a randomized placebo.
 
 - **Daytona** — isolated sandboxes for counterfactual execution.
-- **Fireworks AI** — low-latency experiment planning and evidence synthesis.
+- **Fireworks AI** — bounded technical interpretation of collected evidence.
 - **Braintrust** — model/tool traces and deterministic causal-policy evals.
-- **CopilotKit** — streaming control plane and human execution checkpoint.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    O["Operator / CopilotKit"] --> F["Fireworks planner"]
-    F -->|"zero-cost"| L["Local deterministic twin"]
-    F -->|"human-approved"| S["Daytona seed VM"]
+    O["Direct operator console"] -->|"zero-cost"| L["Local deterministic twin"]
+    O -->|"preflight + human approval"| S["Daytona seed VM"]
     S --> W1["Baseline fork"]
     S --> W2["Broadcast fork"]
     S --> W3["Jitter fork"]
@@ -30,6 +28,7 @@ flowchart LR
     W3 --> C
     WN --> C
     C --> R["Evidence / compute ranking"]
+    R --> F["Fireworks technical readout"]
     R -. "traces + scorers" .-> B["Braintrust"]
     F -. "model + tool telemetry" .-> B
 ```
@@ -53,24 +52,27 @@ twin and dependency-free Python VM workload are tested for bit-for-bit parity.
 
 ## Execution boundary
 
-The local simulation is free and may run from chat automatically. Real Daytona
+The local simulation is free and runs directly from the console. Real Daytona
 execution has a two-stage human checkpoint: a read-only preflight resolves the
 configured snapshot and fleet lock, then a second click authorizes compute with
 a short-lived token bound to that exact request and VM resource fingerprint.
 The default run is bounded to:
 
 - 8 branch worlds plus 1 seed
-- 3 concurrent forks
+- 1 branch fork at a time
 - 10-minute TTL per branch
-- 20-minute fail-safe TTL on the forkable VM seed
-- 108 sandbox-minutes modeled allocation envelope, including provisioning
+- 45-minute fail-safe TTL on the forkable VM seed
+- 133 sandbox-minutes modeled allocation envelope, including provisioning
 - `windows-small`: 1 vCPU, 4 GiB RAM, 0 GPU, and 30 GiB disk
-- 108 vCPU-minutes and 432 GiB-memory-minutes at that resolved profile
+- 133 vCPU-minutes and 532 GiB-memory-minutes at that resolved profile
 - outbound networking explicitly disabled on the seed and every fork
 - a process-local execution lock plus an account-wide existing-fleet preflight
 - best-effort branch/seed deletion plus account-level zero-sandbox verification
 
-The 108 sandbox-minutes are the operator-approved plan for seed and branch
+The sequential default is deliberate: this account's 30 GiB Daytona tier
+rejected three simultaneous forks. One branch at a time trades wall-clock time
+for a fleet shape that fits the tier. The 133 sandbox-minutes are the
+operator-approved plan for seed and branch
 handles returned by Daytona, not an absolute provider billing cap. Daytona's
 fork call accepts a name and timeout; the branch TTL can only be assigned after
 the provider returns its handle. The seed is created with its TTL. Every
@@ -133,9 +135,9 @@ Run the acquisition and retry-cascade evaluations after setting
 npm run eval
 ```
 
-In the operator channel, ask for a “zero-cost retry-cascade simulation” first.
-To create real VMs, explicitly ask to “execute the Daytona experiment,” inspect
-the read-only VM preflight, and then approve the final checkpoint.
+In the direct experiment console, run the local rehearsal first. To create real
+VMs, click the no-compute Daytona inspection, verify the resolved resource
+profile, and then approve the final checkpoint.
 `DAYTONA_VM_SNAPSHOT` must name a Linux or Windows VM snapshot because Daytona
 filesystem forks are VM-only. This account is configured with `windows-small`;
 the workload uses relative paths and `python` so the same code also runs on

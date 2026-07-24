@@ -67,7 +67,7 @@ export const DEFAULT_HYPOTHESIS =
 export const experimentBudgetSchema = z.object({
   ttlMinutes: z.coerce.number().int().min(3).max(30).default(10),
   timeoutSeconds: z.coerce.number().int().min(15).max(120).default(60),
-  maxConcurrency: z.coerce.number().int().min(1).max(4).default(3),
+  maxConcurrency: z.coerce.number().int().min(1).max(4).default(1),
   episodes: z.coerce.number().int().min(64).max(256).default(160),
   agents: z.coerce.number().int().min(24).max(96).default(48),
   ticks: z.coerce.number().int().min(20).max(64).default(36),
@@ -94,7 +94,7 @@ const retryCascadeParameterShape = {
   budget: experimentBudgetSchema.default({
     ttlMinutes: 10,
     timeoutSeconds: 60,
-    maxConcurrency: 3,
+    maxConcurrency: 1,
     episodes: 160,
     agents: 48,
     ticks: 36,

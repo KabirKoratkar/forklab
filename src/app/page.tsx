@@ -1,4 +1,4 @@
-import { ControlRoom } from "@/components/control-room";
+import { ExperimentConsole } from "@/components/experiment-console";
 import {
   calculateSandboxBudget,
   retryCascadeRequestSchema,
@@ -53,7 +53,9 @@ export default function Home() {
           <em>/ control plane</em>
         </div>
         <div className="topbar-status">
-          <span>{configured}/4 runtime adapters ready</span>
+          <span>
+            {configured}/{sponsors.length} runtime adapters ready
+          </span>
           <span className="status-orb" aria-hidden="true" />
         </div>
       </nav>
@@ -74,7 +76,7 @@ export default function Home() {
           </p>
           <div className="hero-actions">
             <a href="#operator" className="primary-action">
-              Open experiment channel <span>↗</span>
+              Open experiment console <span>↗</span>
             </a>
             <a href="/api/health" className="secondary-action">
               Inspect runtime JSON
@@ -193,7 +195,7 @@ export default function Home() {
       </section>
 
       <div id="operator">
-        <ControlRoom />
+        <ExperimentConsole />
       </div>
 
       <footer>

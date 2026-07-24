@@ -15,8 +15,6 @@
   },
   "dependencies": {
     "@ai-sdk/fireworks": "^3.0.15",
-    "@copilotkit/react-core": "^1.63.2",
-    "@copilotkit/runtime": "^1.63.2",
     "@daytona/sdk": "^0.200.1",
     "ai": "^7.0.37",
     "braintrust": "^3.24.0",

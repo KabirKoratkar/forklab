@@ -59,11 +59,11 @@ describe("retry-cascade experiment contract", () => {
     expect(request.interventions).toHaveLength(8);
     expect(request.interventions[0]).toBe("baseline");
     expect(request.interventions.length * request.budget.ttlMinutes).toBe(80);
-    expect(request.budget.maxConcurrency).toBe(3);
+    expect(request.budget.maxConcurrency).toBe(1);
     expect(calculateSandboxBudget(request)).toMatchObject({
-      seedTtlMinutes: 20,
+      seedTtlMinutes: 45,
       branchProvisioningMinutes: 8,
-      approvedSandboxMinutes: 108,
+      approvedSandboxMinutes: 133,
     });
   });
 

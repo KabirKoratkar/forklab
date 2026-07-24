@@ -185,8 +185,8 @@ describe("paid execution HTTP boundary", () => {
       memoryGiB: 4,
     });
     expect(approval.resourceEnvelope).toEqual({
-      vCpuMinutes: 108,
-      memoryGiBMinutes: 432,
+      vCpuMinutes: 133,
+      memoryGiBMinutes: 532,
       gpuMinutes: 0,
     });
 

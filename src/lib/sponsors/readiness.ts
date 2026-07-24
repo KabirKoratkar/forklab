@@ -1,5 +1,5 @@
 export type SponsorReadiness = {
-  id: "daytona" | "fireworks" | "braintrust" | "copilotkit";
+  id: "daytona" | "fireworks" | "braintrust";
   name: string;
   role: string;
   runtimeReady: boolean;
@@ -28,7 +28,7 @@ export function getSponsorReadiness(): SponsorReadiness[] {
     {
       id: "fireworks",
       name: "Fireworks AI",
-      role: "Stream low-latency proposal and synthesis inference",
+      role: "Interpret bounded causal evidence on demand",
       runtimeReady: Boolean(process.env.FIREWORKS_API_KEY),
       requirement: process.env.FIREWORKS_API_KEY ? null : "FIREWORKS_API_KEY",
     },
@@ -38,13 +38,6 @@ export function getSponsorReadiness(): SponsorReadiness[] {
       role: "Trace and evaluate the acquisition policy",
       runtimeReady: Boolean(process.env.BRAINTRUST_API_KEY),
       requirement: process.env.BRAINTRUST_API_KEY ? null : "BRAINTRUST_API_KEY",
-    },
-    {
-      id: "copilotkit",
-      name: "CopilotKit",
-      role: "Expose the streaming operator control plane",
-      runtimeReady: true,
-      requirement: null,
     },
   ];
 }

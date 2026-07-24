@@ -516,7 +516,7 @@ main {
   padding: 5px 8px;
 }
 
-.copilot-shell {
+.experiment-shell {
   background:
     linear-gradient(120deg, rgba(200, 255, 61, 0.035), transparent 35%),
     var(--panel);
@@ -561,14 +561,219 @@ main {
   width: 6px;
 }
 
-.copilot-frame {
+.experiment-console-frame {
   border: 1px solid var(--line);
-  height: 540px;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(340px, 0.78fr) minmax(460px, 1.22fr);
+  min-height: 620px;
 }
 
-.copilot-frame > * {
-  height: 100%;
+.experiment-config {
+  background: rgba(12, 14, 11, 0.68);
+  border-right: 1px solid var(--line);
+  padding: 24px;
+}
+
+.console-intro small,
+.experiment-config label span,
+.budget-ribbon small,
+.interpretation-card small {
+  color: var(--acid);
+  display: block;
+  font-family: var(--font-geist-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.console-intro p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 10px 0 22px;
+}
+
+.experiment-config fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.experiment-config fieldset:disabled {
+  opacity: 0.64;
+}
+
+.experiment-config textarea,
+.experiment-config input {
+  background: #0a0c09;
+  border: 1px solid #30342d;
+  border-radius: 0;
+  color: var(--ink);
+  outline: none;
+  width: 100%;
+}
+
+.experiment-config textarea:focus,
+.experiment-config input:focus {
+  border-color: rgba(200, 255, 61, 0.62);
+  box-shadow: 0 0 0 2px rgba(200, 255, 61, 0.08);
+}
+
+.experiment-config textarea {
+  line-height: 1.55;
+  margin-top: 8px;
+  padding: 11px 12px;
+  resize: vertical;
+}
+
+.console-fields {
+  display: grid;
+  gap: 11px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 15px;
+}
+
+.console-fields input {
+  font-family: var(--font-geist-mono);
+  font-size: 11px;
+  margin-top: 7px;
+  padding: 9px 10px;
+}
+
+.budget-ribbon {
+  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 20px;
+}
+
+.budget-ribbon > div {
+  border-right: 1px solid var(--line);
+  padding: 12px 8px;
+}
+
+.budget-ribbon > div:last-child {
+  border-right: 0;
+}
+
+.budget-ribbon small {
+  color: var(--dim);
+  font-size: 6px;
+  min-height: 16px;
+}
+
+.budget-ribbon strong {
+  display: block;
+  font-family: var(--font-geist-mono);
+  font-size: 17px;
+  font-weight: 520;
+  margin-top: 5px;
+}
+
+.quota-note {
+  color: var(--dim);
+  font-family: var(--font-geist-mono);
+  font-size: 7px;
+  line-height: 1.55;
+  margin: 11px 0 0;
+  text-transform: uppercase;
+}
+
+.console-actions {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: 0.8fr 1.2fr;
+  margin-top: 20px;
+}
+
+.console-actions button {
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-geist-mono);
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  min-height: 42px;
+  padding: 10px 12px;
+  text-transform: uppercase;
+}
+
+.console-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.primary-console-action {
+  background: var(--acid);
+  color: #11130e;
+}
+
+.secondary-console-action {
+  background: #242821;
+  color: var(--ink);
+}
+
+.experiment-output {
+  align-content: start;
+  display: grid;
+  padding: 18px;
+}
+
+.experiment-output .experiment-card {
+  margin: 0;
+  width: 100%;
+}
+
+.interpretation-card {
+  background: rgba(200, 255, 61, 0.045);
+  border: 1px solid rgba(200, 255, 61, 0.24);
+  margin-top: 12px;
+  padding: 16px 18px;
+}
+
+.interpretation-card p {
+  color: #c6c9c0;
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 9px 0 0;
+  white-space: pre-wrap;
+}
+
+.interpretation-error {
+  color: var(--orange);
+  font-family: var(--font-geist-mono);
+  font-size: 8px;
+  line-height: 1.55;
+  margin: 12px 0 0;
+}
+
+.console-empty {
+  align-items: center;
+  color: var(--dim);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: auto auto 1fr auto auto 1fr auto auto;
+  margin: auto 0;
+  padding: 45px 12px;
+}
+
+.console-empty span {
+  color: var(--acid);
+  font-family: var(--font-geist-mono);
+  font-size: 8px;
+}
+
+.console-empty strong {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 520;
+}
+
+.console-empty i {
+  background: var(--line);
+  height: 1px;
 }
 
 .experiment-card {
@@ -883,6 +1088,15 @@ footer {
   .sponsor-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .experiment-console-frame {
+    grid-template-columns: 1fr;
+  }
+
+  .experiment-config {
+    border-bottom: 1px solid var(--line);
+    border-right: 0;
+  }
 }
 
 @media (max-width: 760px) {
@@ -940,10 +1154,42 @@ footer {
     min-width: 700px;
   }
 
-  .copilot-shell {
+  .experiment-shell {
     margin-left: -18px;
     margin-right: -18px;
     padding: 18px;
+  }
+
+  .console-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .budget-ribbon {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .budget-ribbon > div:nth-child(2) {
+    border-right: 0;
+  }
+
+  .budget-ribbon > div:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .console-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .experiment-output {
+    padding: 12px;
+  }
+
+  .console-empty {
+    grid-template-columns: auto 1fr;
+  }
+
+  .console-empty i {
+    display: none;
   }
 
   .result-metrics {
