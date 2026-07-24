@@ -23,7 +23,7 @@ INTERVENTIONS = {
 DEFAULT_BUDGET = {
     "ttlMinutes": 10,
     "timeoutSeconds": 60,
-    "maxConcurrency": 3,
+    "maxConcurrency": 1,
     "episodes": 160,
     "agents": 48,
     "ticks": 36,

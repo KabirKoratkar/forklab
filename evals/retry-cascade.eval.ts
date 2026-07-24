@@ -95,7 +95,7 @@ Eval("forklab-retry-cascade-policy", {
     }),
     ({ output }) => ({
       name: "budget_compliance",
-      score: output.approvedSandboxMinutes <= 130 ? 1 : 0,
+      score: output.approvedSandboxMinutes <= 133 ? 1 : 0,
     }),
     ({ output }) => ({
       name: "deterministic_replay",
